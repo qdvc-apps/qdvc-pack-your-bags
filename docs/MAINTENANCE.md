@@ -1,10 +1,80 @@
 # Maintenance
 
-The app itself is built in step 2 of the roadmap. Until then, this file covers the app icon and the
-traps from the [QDVC Cursed Knowledge](https://github.com/qdvc-apps/qdvc-cursed-knowledge) document
-that this app is most likely to meet.
+## 1. How it fits together
 
-## 1. App icon
+### 1.1 Modules
+
+- **`PackYourBagsCore`** (Foundation only, builds and tests on Linux): the trip model and its JSON
+  file format (`Model/`), the rules (`Logic/Hierarchy.swift`: what may go where; `Weights.swift`:
+  forecasts, weigh-ins, move suggestions; `Checks.swift`: plugs, cabin rules, weight and size;
+  `Transforms.swift`: search, new and return trips, clothing quantities, the packing list) and the
+  3D layout (`Layout/Layout.swift`), which is pure geometry so it can be tested.
+- **`QDVCPackYourBags`** (macOS): a SwiftUI `DocumentGroup` app. `App/` holds the document and the
+  per-window UI state; `Window/` the split view, outline and inspector; `Scene/` the RealityKit view;
+  `Panels/` the weigh-in board, checklist and sheets; `Support/` bindings, colours and export.
+
+### 1.2 Documents and undo
+
+Each trip is a `.packyourbags` file of JSON (`TripCodec`). `TripDocument` is a value-type
+`FileDocument`, so SwiftUI registers undo and marks the document edited for every change made through
+the binding. That is why:
+
+- Every control writes through `guarded()` or an equivalent equality check. An unchanged value written
+  back would otherwise add an undo step and dirty the document.
+- Text fields (`CommitTextField`, `WeightField` and others in `Support/Bindings.swift`) write only when
+  editing ends, so a name is one undo step and the 3D scene doesn't rebuild on every keystroke.
+- View state (mode, selection, open bags, camera) lives in `TripUIState`, not in the file.
+
+`FileDocument` is deprecated in the macOS 27 SDK in favour of the new `Document` protocol, which needs
+macOS 27 and has no automatic undo. Keep `FileDocument` while the app supports macOS 15 and accept the
+deprecation warning.
+
+The file format has a `schemaVersion`. Every field except IDs and kinds is optional when reading, so
+older files keep opening. A file from a newer version is refused with a message. `ObjectKind` raw
+values are stored in files, so never rename them.
+
+### 1.3 The 3D view
+
+`LayoutEngine` (core) decides where everything goes, in metres on a table: x to the right, z towards
+the viewer. The **flatlay** groups objects ("knolling", biggest first, bags first) into labelled
+mats. The **packed** view stands the Level 1 bags in a row with what's worn and not packed yet in
+front of them. With a bag open, it shows the bag on the left and its direct contents on a mat, with
+organisers closed and drop zones for "Take out" and "Move to <parent>".
+
+`SceneController` turns a layout into RealityKit entities. It keeps one entity per object (named
+`obj:<uuid>`) and moves it with an animation when the layout changes. It rebuilds an entity only when
+its look changes (kind, options, stack size, AirTag badge). The mats and labels (`generateText`, laid
+flat) are rebuilt when the regions change. The camera is a `PerspectiveCamera` entity, framed from the
+layout's bounds, the view's aspect ratio and the pitch (about 53° angled, 82° straight down), plus the
+user's zoom and pan.
+
+`ModelFactory` builds every model in code from rounded boxes, cylinders and spheres, in centimetres,
+resting on y = 0. Items lie flat; Level 1 bags stand with their front towards +z. In a flatlay, Level 1
+bags are turned onto their back (−90° about x) and shifted so their footprint is centred.
+
+Input uses SwiftUI's entity-targeted gestures (`targetedToAnyEntity()`), so every object and the floor have an `InputTargetComponent` and collision shapes. A drag on an object
+moves it across the table (`unproject(_:from:to:ontoPlane:)` with the plane y = 0), highlights the drop
+target, and on release asks the core where it landed (`LayoutEngine.dropTarget`). A drag on the floor
+pans. A pinch zooms.
+
+This file and `ModelFactory.swift` don't import SwiftUI, because SwiftUI's `Material` would clash with
+RealityKit's.
+
+### 1.4 First things to check on a Mac
+
+This build was written without a Mac or a compiler; nothing below has been seen running. If something
+is off, check these first:
+
+1. **The camera.** RealityView's virtual camera should render from the `PerspectiveCamera` entity
+   (Apple's documentation: "You can add a perspective camera anywhere in your scene to control the
+   point of view"). If the view seems fixed or wrongly framed, that's the place to look.
+2. **Clicks and drags in 3D.** They need `InputTargetComponent` plus collision on the entity or an
+   ancestor. `generateCollisionShapes(recursive:)` runs after each model is built.
+3. **Text labels** lie flat by turning −90° about x. If they read upside down or mirrored, flip the
+   angle in `SceneController.label`.
+4. **Lying bags** (flatlay): the transform in `SceneController.transform(for:)`.
+
+## 2. App icon
 
 `tools/make_icon.py` writes `Resources/AppIcon.svg` and `Resources/AppIcon.icns` (needs
 `rsvg-convert`). `--preview` also writes `build/icon-preview.png` and `build/icon-sizes.png` (the icon
@@ -14,9 +84,10 @@ palette, with Apple's template geometry, matching the other QDVC apps. The four 
 from are in `design/icon-options/icon-options.png`.
 
 The suitcase is drawn in isometric projection. Its rounded outline is the convex hull of the projected
-corner spheres of a box with rounded edges (the projection is a scaled orthographic one, so each sphere
-becomes a circle of radius `r × √1.5`). Each flat face is a rounded rectangle drawn in its own plane
-through an SVG `matrix(…)`. To change the shape, change `W, D, H, R`; the drawing re-centres itself.
+corner spheres of a box with rounded edges. The projection is a scaled orthographic one, so each
+sphere becomes a circle of radius `r × √1.5`. Each flat face is a rounded rectangle drawn in its own
+plane through an SVG `matrix(…)`. To change the shape, change `W, D, H, R`; the drawing re-centres
+itself.
 
 The 16 and 32 px images are written in the classic formats (`is32`/`s8mk`, `il32`/`l8mk`:
 run-length-encoded RGB plus an alpha mask). Larger sizes are PNG. Don't put PNG under `icp4`/`icp5`:
@@ -31,37 +102,43 @@ f = IcnsImagePlugin.IcnsFile(open("Resources/AppIcon.icns", "rb"))
 f.getimage((16, 16, 1)).save("/tmp/icon16.png")   # compare with rsvg-convert -w 16 Resources/AppIcon.svg
 ```
 
-Finder caches icons. The build script's `--install` will touch the installed app so that Finder
-picks up a new icon. If an old one lingers, run `killall Finder Dock`.
+Finder caches icons. `scripts/build-app.sh --install` touches the installed app so that Finder picks
+up a new icon, and registers it with Launch Services for `.packyourbags` files. If an old icon
+lingers, run `killall Finder Dock`.
 
-## 2. Traps to avoid (from the Cursed Knowledge document)
+## 3. Building
+
+`scripts/build-app.sh` uses the shared QDVC toolchain block (keep it in step with the other macOS
+apps): the newest Xcode when `xcode-select` points at the Command Line Tools, `xcrun swift build`,
+and the SDK version written into the binary with `vtool` so the app gets Liquid Glass. The app is
+ad-hoc signed and not sandboxed, like QDVC Response Letter.
+
+`Package.swift` declares the platform as `.macOS("15.0")`, because the `.v15` constant only exists
+from tools version 6.0 and the QDVC apps use tools version 5.10.
+
+Collect all errors in one go: `scripts/build-app.sh 2>&1 | grep -E "error:" | sort -u`.
+
+## 4. Traps to avoid (from the Cursed Knowledge document)
 
 Read the "Swift, SwiftUI and AppKit (macOS)" and "macOS toolchain" sections before changing the app.
 The ones most relevant here:
 
-- **Toolchain.** Build with full Xcode. From Xcode 27, `@State` is a macro whose plugin ships only
-  with Xcode. Use the shared QDVC `build-app.sh` toolchain block, and keep it in step with the other
-  apps.
-- **Liquid Glass.** `swift build` records the deployment target as the SDK version, so the build
-  script rewrites it with `vtool` before signing.
-- **`@Environment` in separately hosted views.** Don't read the document model through
-  `@Environment` in toolbar items, popovers, inspectors or `Table` cells. Pass it explicitly.
-- **Bindings that write back unchanged values** cause update loops. Bind AppKit-backed controls
-  through an equality-guarded helper. The 3D view must not write selection or camera state back on
-  every frame.
-- **Name clashes.** SwiftUI has `Group`, `Section`, `Label` and `Material`, RealityKit has `Scene`,
-  `Entity`, `Material` and `Transform`, and Foundation has `Measurement` and `Unit`. Name the app's
-  own types so they can't clash, such as `Trip`, `PackObject`, `ObjectKind`, `BagAllowance` and
-  `WeighIn`.
-- **Public initialisers.** Public structs in the core module need an explicit `public init`.
-- **`.offset` doesn't move hit-testing.** In the 2D weigh-in gauge or any custom control, lay pieces
-  out with layout, or give the container an explicit frame and `contentShape`.
-- **Type-checker timeouts.** Give intermediate values in modifier chains and geometry maths an
-  explicit type (`let fade: CGFloat = …`). The 3D layout code is full of this kind of arithmetic.
-- **`import Combine`** in any file that stores a Combine type, such as a timer publisher.
-- **Collecting errors:** `scripts/build-app.sh 2>&1 | grep -E "error:" | sort -u`.
+- **`@Environment` in separately hosted views.** The app passes the trip binding and `TripUIState`
+  explicitly to the toolbar, inspector, sheets and context menus. Keep it that way.
+- **Bindings that write back unchanged values** cause update loops and, here, spurious undo steps.
+  Use `guarded()`.
+- **Name clashes.** SwiftUI has `Group`, `Section`, `Label`, `Material`, `Axis` and `Gauge`;
+  RealityKit has `Entity`, `Material` and `Transform`. The core's layout pose type is `RestPose` and
+  the gauge is `WeightGauge` for that reason.
+- **Public initialisers.** Public structs in the core that the app creates need an explicit `public init`.
+- **`.offset` doesn't move hit-testing.** The weigh-in gauge is drawn in a `Canvas`, not with offsets.
+- **Type-checker timeouts.** Give intermediate values in geometry maths an explicit type (`let tanV: Float = …`).
+- **`ForEach($array)` with deletable rows** can crash when a row's binding outlives its index. Lists
+  with remove buttons use `elementBinding(_:id:)`, which looks the element up by ID.
+- **`@State` initial values are evaluated on every view update.** `SceneController` creates its
+  entities lazily for that reason.
 
-## 3. Cursed knowledge from this project
+## 5. Cursed knowledge from this project
 
 Reports for the shared document are written to `cursed-knowledge-reports/` in this repo, following
 [WRITING-REPORTS.md](https://github.com/qdvc-apps/qdvc-cursed-knowledge/blob/main/docs/WRITING-REPORTS.md),

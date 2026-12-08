@@ -1,0 +1,947 @@
+{
+  "allowances": [
+    {
+      "flightID": "0024BA0F-26B9-444B-906A-E8F09C682849",
+      "id": "2F87F9D9-C381-44CA-BA6E-5E7C782F658E",
+      "kind": "checked",
+      "maxLinearCm": 158,
+      "maxWeightGrams": 23000,
+      "name": "Checked bag",
+      "pieces": 1,
+      "travellerID": "8E93A2AB-04BD-4A27-ADC6-42A7111AA513"
+    },
+    {
+      "flightID": "0024BA0F-26B9-444B-906A-E8F09C682849",
+      "id": "6770DE4B-B5EA-4687-B5FC-79F54C604B8E",
+      "kind": "checked",
+      "maxLinearCm": 158,
+      "maxWeightGrams": 23000,
+      "name": "Checked bag",
+      "pieces": 1,
+      "travellerID": "19BB3A79-7F08-4660-AB5F-6544A35D6B7F"
+    },
+    {
+      "flightID": "0024BA0F-26B9-444B-906A-E8F09C682849",
+      "id": "F4529DEC-0EA7-44A0-A01B-95CC328BB5D5",
+      "kind": "cabin",
+      "maxDimensionsCm": {
+        "depth": 23,
+        "height": 36,
+        "width": 56
+      },
+      "maxWeightGrams": 7000,
+      "name": "Cabin bags",
+      "pieces": 2
+    },
+    {
+      "flightID": "0024BA0F-26B9-444B-906A-E8F09C682849",
+      "id": "AC48E336-5C8D-44C7-B786-B84EEAEBF37C",
+      "kind": "special",
+      "name": "Pram (free)",
+      "pieces": 1
+    }
+  ],
+  "destinations": [
+    "SG",
+    "MY"
+  ],
+  "endDate": "2027-01-17T00:00:00Z",
+  "flights": [
+    {
+      "airline": "QDVC Air",
+      "id": "0024BA0F-26B9-444B-906A-E8F09C682849",
+      "label": "PER → SIN"
+    }
+  ],
+  "name": "Singapore family trip",
+  "objects": [
+    {
+      "allowanceIDs": [
+        "2F87F9D9-C381-44CA-BA6E-5E7C782F658E"
+      ],
+      "id": "707CCCE4-9147-40ED-929C-31F97890D3FD",
+      "isPacked": false,
+      "kind": "suitcase",
+      "location": {
+        "type": "unpacked"
+      },
+      "name": "Big blue suitcase",
+      "notes": "",
+      "options": {
+        "suitcaseSize": "large"
+      },
+      "ownerID": "8E93A2AB-04BD-4A27-ADC6-42A7111AA513",
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [
+        "6770DE4B-B5EA-4687-B5FC-79F54C604B8E"
+      ],
+      "id": "C28E58EC-61FF-4CD2-9AA0-1860E36AF520",
+      "isPacked": false,
+      "kind": "suitcase",
+      "location": {
+        "type": "unpacked"
+      },
+      "name": "Ben's suitcase",
+      "notes": "",
+      "options": {
+        "colourHex": "#F4A6A6",
+        "suitcaseSize": "medium"
+      },
+      "ownerID": "19BB3A79-7F08-4660-AB5F-6544A35D6B7F",
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [
+        "F4529DEC-0EA7-44A0-A01B-95CC328BB5D5"
+      ],
+      "id": "BD3A744C-24C4-481C-A78B-CAEA1BD1F62B",
+      "isPacked": false,
+      "kind": "backpack",
+      "location": {
+        "type": "unpacked"
+      },
+      "name": "Day backpack",
+      "notes": "",
+      "options": {},
+      "ownerID": "19BB3A79-7F08-4660-AB5F-6544A35D6B7F",
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [
+        "F4529DEC-0EA7-44A0-A01B-95CC328BB5D5"
+      ],
+      "id": "9FB9F5F0-C4F5-437F-9BB6-71ECFB8F05FC",
+      "isPacked": false,
+      "kind": "slingBag",
+      "location": {
+        "type": "unpacked"
+      },
+      "name": "Alice's sling bag",
+      "notes": "",
+      "options": {},
+      "ownerID": "8E93A2AB-04BD-4A27-ADC6-42A7111AA513",
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [
+        "AC48E336-5C8D-44C7-B786-B84EEAEBF37C"
+      ],
+      "id": "CA97E73D-F3DC-468F-B128-956272105195",
+      "isPacked": false,
+      "kind": "pramBag",
+      "location": {
+        "type": "unpacked"
+      },
+      "name": "Pram bag",
+      "notes": "",
+      "options": {},
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "6FEEF2C4-8757-4D85-81A7-C67759EAC996",
+      "isPacked": true,
+      "kind": "travelPram",
+      "location": {
+        "id": "CA97E73D-F3DC-468F-B128-956272105195",
+        "type": "inside"
+      },
+      "name": "Travel pram",
+      "notes": "",
+      "options": {},
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "0F02F94F-DB05-4321-BAFB-2731C4E1CC80",
+      "isPacked": false,
+      "kind": "pouch",
+      "location": {
+        "id": "707CCCE4-9147-40ED-929C-31F97890D3FD",
+        "type": "inside"
+      },
+      "name": "Toiletries",
+      "notes": "",
+      "options": {},
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "57145BF0-E497-4C28-AD98-7E3A834EAE90",
+      "isPacked": true,
+      "kind": "shampoo",
+      "location": {
+        "id": "0F02F94F-DB05-4321-BAFB-2731C4E1CC80",
+        "type": "inside"
+      },
+      "name": "Big shampoo",
+      "notes": "",
+      "options": {
+        "volumeMillilitres": 250
+      },
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "B7AD730E-EC0A-4DB0-B580-30D3EA18421E",
+      "isPacked": false,
+      "kind": "toothpaste",
+      "location": {
+        "id": "0F02F94F-DB05-4321-BAFB-2731C4E1CC80",
+        "type": "inside"
+      },
+      "name": "Family toothpaste",
+      "notes": "",
+      "options": {},
+      "packLast": true,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "0F9FC656-5012-4CDE-9F98-DB8B162C2CEE",
+      "isPacked": false,
+      "kind": "comb",
+      "location": {
+        "id": "0F02F94F-DB05-4321-BAFB-2731C4E1CC80",
+        "type": "inside"
+      },
+      "name": "Comb",
+      "notes": "",
+      "options": {},
+      "packLast": true,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "B4EE913A-F25F-4F2B-95AB-E3750C110660",
+      "isPacked": false,
+      "kind": "healthMaterials",
+      "location": {
+        "id": "0F02F94F-DB05-4321-BAFB-2731C4E1CC80",
+        "type": "inside"
+      },
+      "name": "Plasters and lozenges",
+      "notes": "",
+      "options": {},
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "100BC249-6191-4179-B120-C84354F7D340",
+      "isPacked": true,
+      "kind": "shirt",
+      "location": {
+        "id": "707CCCE4-9147-40ED-929C-31F97890D3FD",
+        "type": "inside"
+      },
+      "name": "Alice's shirts",
+      "notes": "",
+      "options": {},
+      "ownerID": "8E93A2AB-04BD-4A27-ADC6-42A7111AA513",
+      "packLast": false,
+      "quantity": 5,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "CC748D25-65B1-492F-92F6-8BEEE6887D87",
+      "isPacked": true,
+      "kind": "trousers",
+      "location": {
+        "id": "707CCCE4-9147-40ED-929C-31F97890D3FD",
+        "type": "inside"
+      },
+      "name": "Alice's trousers",
+      "notes": "",
+      "options": {},
+      "ownerID": "8E93A2AB-04BD-4A27-ADC6-42A7111AA513",
+      "packLast": false,
+      "quantity": 2,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "C65B3FE2-47E4-4246-AD67-06A28F2D8560",
+      "isPacked": false,
+      "kind": "socks",
+      "location": {
+        "id": "707CCCE4-9147-40ED-929C-31F97890D3FD",
+        "type": "inside"
+      },
+      "name": "Alice's socks",
+      "notes": "",
+      "options": {},
+      "ownerID": "8E93A2AB-04BD-4A27-ADC6-42A7111AA513",
+      "packLast": false,
+      "quantity": 6,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "514A0551-F80F-4736-9308-F206255F6931",
+      "isPacked": false,
+      "kind": "underwear",
+      "location": {
+        "id": "707CCCE4-9147-40ED-929C-31F97890D3FD",
+        "type": "inside"
+      },
+      "name": "Alice's underwear",
+      "notes": "",
+      "options": {},
+      "ownerID": "8E93A2AB-04BD-4A27-ADC6-42A7111AA513",
+      "packLast": false,
+      "quantity": 6,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "97241F7D-132C-4660-B8A8-08C7D6F596A0",
+      "isPacked": false,
+      "kind": "outerwear",
+      "location": {
+        "id": "707CCCE4-9147-40ED-929C-31F97890D3FD",
+        "type": "inside"
+      },
+      "name": "Rain jacket",
+      "notes": "",
+      "options": {
+        "outerwear": "jacket"
+      },
+      "ownerID": "8E93A2AB-04BD-4A27-ADC6-42A7111AA513",
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "BFFC9765-33CE-4D31-B2F0-366DC95E2A62",
+      "isPacked": true,
+      "kind": "airTag",
+      "location": {
+        "id": "707CCCE4-9147-40ED-929C-31F97890D3FD",
+        "type": "inside"
+      },
+      "name": "AirTag",
+      "notes": "",
+      "options": {},
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "328067D0-E435-4028-9574-504CFB19B6BD",
+      "isPacked": false,
+      "kind": "powerbank",
+      "location": {
+        "id": "707CCCE4-9147-40ED-929C-31F97890D3FD",
+        "type": "inside"
+      },
+      "name": "Powerbank",
+      "notes": "",
+      "options": {
+        "capacityMilliampHours": 20000
+      },
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "3972B95D-5847-40C2-A9F0-24619939B640",
+      "isPacked": false,
+      "kind": "toiletPaper",
+      "location": {
+        "id": "707CCCE4-9147-40ED-929C-31F97890D3FD",
+        "type": "inside"
+      },
+      "name": "Toilet paper (just in case)",
+      "notes": "",
+      "options": {},
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "DD854CF0-407C-4EE8-BB34-471A8F86225C",
+      "isPacked": false,
+      "kind": "shirt",
+      "location": {
+        "id": "C28E58EC-61FF-4CD2-9AA0-1860E36AF520",
+        "type": "inside"
+      },
+      "name": "Ben's shirts",
+      "notes": "",
+      "options": {},
+      "ownerID": "19BB3A79-7F08-4660-AB5F-6544A35D6B7F",
+      "packLast": false,
+      "quantity": 4,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "AD9403E9-49D4-41E6-8F74-C274EC9D7685",
+      "isPacked": false,
+      "kind": "trousers",
+      "location": {
+        "id": "C28E58EC-61FF-4CD2-9AA0-1860E36AF520",
+        "type": "inside"
+      },
+      "name": "Ben's trousers",
+      "notes": "",
+      "options": {},
+      "ownerID": "19BB3A79-7F08-4660-AB5F-6544A35D6B7F",
+      "packLast": false,
+      "quantity": 2,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "BD63069B-193A-4319-A1F7-4D6C9320F50D",
+      "isPacked": false,
+      "kind": "socks",
+      "location": {
+        "id": "C28E58EC-61FF-4CD2-9AA0-1860E36AF520",
+        "type": "inside"
+      },
+      "name": "Ben's socks",
+      "notes": "",
+      "options": {},
+      "ownerID": "19BB3A79-7F08-4660-AB5F-6544A35D6B7F",
+      "packLast": false,
+      "quantity": 5,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "34E33F4C-C4E3-4676-8183-9855A3A8EC9C",
+      "isPacked": false,
+      "kind": "belt",
+      "location": {
+        "id": "C28E58EC-61FF-4CD2-9AA0-1860E36AF520",
+        "type": "inside"
+      },
+      "name": "Belt",
+      "notes": "",
+      "options": {},
+      "ownerID": "19BB3A79-7F08-4660-AB5F-6544A35D6B7F",
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "4D56F808-F736-47A0-84B3-F88E52859D6C",
+      "isPacked": false,
+      "kind": "pouch",
+      "location": {
+        "id": "C28E58EC-61FF-4CD2-9AA0-1860E36AF520",
+        "type": "inside"
+      },
+      "name": "Cables pouch",
+      "notes": "",
+      "options": {
+        "colourHex": "#9ED8C3"
+      },
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "8E811AE2-2C9A-4254-90B9-613F032F21FA",
+      "isPacked": false,
+      "kind": "multiPortCharger",
+      "location": {
+        "id": "4D56F808-F736-47A0-84B3-F88E52859D6C",
+        "type": "inside"
+      },
+      "name": "Charging block",
+      "notes": "",
+      "options": {},
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "43BCA80C-D7EF-4178-8AF0-61821C42281B",
+      "isPacked": false,
+      "kind": "iecCable",
+      "location": {
+        "id": "4D56F808-F736-47A0-84B3-F88E52859D6C",
+        "type": "inside"
+      },
+      "name": "Figure 8 cable",
+      "notes": "",
+      "options": {
+        "plugType": "typeIEarthed"
+      },
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "C7958054-5EE7-4CFB-8A89-03FAACB3A756",
+      "isPacked": false,
+      "kind": "usbCCable",
+      "location": {
+        "id": "4D56F808-F736-47A0-84B3-F88E52859D6C",
+        "type": "inside"
+      },
+      "name": "USB-C cables",
+      "notes": "",
+      "options": {},
+      "packLast": false,
+      "quantity": 3,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "29F5726F-A36E-42D4-9E89-1FD0FB2D4F9B",
+      "isPacked": false,
+      "kind": "compactUSBPlug",
+      "location": {
+        "id": "4D56F808-F736-47A0-84B3-F88E52859D6C",
+        "type": "inside"
+      },
+      "name": "Phone charger",
+      "notes": "",
+      "options": {
+        "plugType": "typeIUnearthed"
+      },
+      "packLast": true,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "65ADA7F9-3910-4BB9-B6F1-5105C0652279",
+      "isPacked": false,
+      "kind": "usbFan",
+      "location": {
+        "id": "C28E58EC-61FF-4CD2-9AA0-1860E36AF520",
+        "type": "inside"
+      },
+      "name": "Clip-on fan",
+      "notes": "",
+      "options": {},
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "91CC1985-ADB1-4D82-BBD9-ED6FF13FE083",
+      "isPacked": false,
+      "kind": "laptop",
+      "location": {
+        "id": "BD3A744C-24C4-481C-A78B-CAEA1BD1F62B",
+        "type": "inside"
+      },
+      "name": "MacBook Pro",
+      "notes": "",
+      "options": {},
+      "ownerID": "19BB3A79-7F08-4660-AB5F-6544A35D6B7F",
+      "packLast": false,
+      "quantity": 1,
+      "weightGrams": 1550,
+      "weightWasWeighed": true
+    },
+    {
+      "allowanceIDs": [],
+      "id": "4EDD8721-8596-4489-99FA-BFA6FAF83F47",
+      "isPacked": false,
+      "kind": "documentFolder",
+      "location": {
+        "id": "BD3A744C-24C4-481C-A78B-CAEA1BD1F62B",
+        "type": "inside"
+      },
+      "name": "Travel documents",
+      "notes": "",
+      "options": {},
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "1B8868DF-9F86-464A-BF8B-CB5CF9351D2B",
+      "isPacked": true,
+      "kind": "passport",
+      "location": {
+        "id": "4EDD8721-8596-4489-99FA-BFA6FAF83F47",
+        "type": "inside"
+      },
+      "name": "Alice's passport",
+      "notes": "",
+      "options": {},
+      "ownerID": "8E93A2AB-04BD-4A27-ADC6-42A7111AA513",
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "6C7884B4-1860-4B4C-A14C-395567F540DD",
+      "isPacked": true,
+      "kind": "passport",
+      "location": {
+        "id": "4EDD8721-8596-4489-99FA-BFA6FAF83F47",
+        "type": "inside"
+      },
+      "name": "Ben's passport",
+      "notes": "",
+      "options": {},
+      "ownerID": "19BB3A79-7F08-4660-AB5F-6544A35D6B7F",
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "C0D5958F-0A3B-4351-9159-39CB32F7FFCF",
+      "isPacked": false,
+      "kind": "hotelBooking",
+      "location": {
+        "id": "4EDD8721-8596-4489-99FA-BFA6FAF83F47",
+        "type": "inside"
+      },
+      "name": "Hotel booking",
+      "notes": "",
+      "options": {},
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "A9261FD9-152E-4102-A5CC-0197EF54184D",
+      "isPacked": false,
+      "kind": "vaccinationPapers",
+      "location": {
+        "id": "4EDD8721-8596-4489-99FA-BFA6FAF83F47",
+        "type": "inside"
+      },
+      "name": "Vaccination papers",
+      "notes": "",
+      "options": {},
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "7834B854-F546-4FEC-850C-FFFCE83BA154",
+      "isPacked": false,
+      "kind": "resealableBag",
+      "location": {
+        "id": "BD3A744C-24C4-481C-A78B-CAEA1BD1F62B",
+        "type": "inside"
+      },
+      "name": "Liquids bag",
+      "notes": "",
+      "options": {},
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "85C5B008-A5D4-41A6-B272-55202AFD3DA0",
+      "isPacked": false,
+      "kind": "shampoo",
+      "location": {
+        "id": "7834B854-F546-4FEC-850C-FFFCE83BA154",
+        "type": "inside"
+      },
+      "name": "Travel shampoo",
+      "notes": "",
+      "options": {
+        "volumeMillilitres": 80
+      },
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "C6327976-6515-4607-894A-FADADF4CD041",
+      "isPacked": false,
+      "kind": "smallTray",
+      "location": {
+        "id": "BD3A744C-24C4-481C-A78B-CAEA1BD1F62B",
+        "type": "inside"
+      },
+      "name": "Snack tray",
+      "notes": "",
+      "options": {},
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "7EE4665C-D1CB-4A33-A0A3-17536BFEBBF7",
+      "isPacked": false,
+      "kind": "penAndPaper",
+      "location": {
+        "id": "9FB9F5F0-C4F5-437F-9BB6-71ECFB8F05FC",
+        "type": "inside"
+      },
+      "name": "Pen and notebook",
+      "notes": "",
+      "options": {},
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "D88CFFC0-0EAA-4167-BD4D-65C230375ACB",
+      "isPacked": false,
+      "kind": "pocketTissues",
+      "location": {
+        "id": "9FB9F5F0-C4F5-437F-9BB6-71ECFB8F05FC",
+        "type": "inside"
+      },
+      "name": "Tissues",
+      "notes": "",
+      "options": {},
+      "packLast": false,
+      "quantity": 2,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "215738B7-E859-4F6D-A3BC-1EEC6A13B4A6",
+      "isPacked": false,
+      "kind": "faceMask",
+      "location": {
+        "id": "9FB9F5F0-C4F5-437F-9BB6-71ECFB8F05FC",
+        "type": "inside"
+      },
+      "name": "Face masks",
+      "notes": "",
+      "options": {},
+      "packLast": false,
+      "quantity": 3,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "140371D0-C5DC-43D1-882D-DEB4AB03F0B5",
+      "isPacked": false,
+      "kind": "simEjectPaperclip",
+      "location": {
+        "id": "9FB9F5F0-C4F5-437F-9BB6-71ECFB8F05FC",
+        "type": "inside"
+      },
+      "name": "SIM tool",
+      "notes": "",
+      "options": {},
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "B248D16F-415F-47EF-AE50-424C53EE7983",
+      "isPacked": false,
+      "kind": "microfibreCloth",
+      "location": {
+        "id": "9FB9F5F0-C4F5-437F-9BB6-71ECFB8F05FC",
+        "type": "inside"
+      },
+      "name": "Glasses cloth",
+      "notes": "",
+      "options": {},
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "CC57A31E-1C5D-4345-A1CE-546B2ED8C7CC",
+      "isPacked": false,
+      "kind": "outerwear",
+      "location": {
+        "id": "8E93A2AB-04BD-4A27-ADC6-42A7111AA513",
+        "type": "worn"
+      },
+      "name": "Winter coat",
+      "notes": "",
+      "options": {
+        "outerwear": "coat"
+      },
+      "ownerID": "8E93A2AB-04BD-4A27-ADC6-42A7111AA513",
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "A8BC0A65-B414-4E35-91C1-4B4CFDE067BF",
+      "isPacked": false,
+      "kind": "glasses",
+      "location": {
+        "id": "8E93A2AB-04BD-4A27-ADC6-42A7111AA513",
+        "type": "worn"
+      },
+      "name": "Glasses",
+      "notes": "",
+      "options": {},
+      "ownerID": "8E93A2AB-04BD-4A27-ADC6-42A7111AA513",
+      "packLast": true,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "9163B50A-A756-4A63-A9F0-51E5EADD952B",
+      "isPacked": false,
+      "kind": "smartWatch",
+      "location": {
+        "id": "19BB3A79-7F08-4660-AB5F-6544A35D6B7F",
+        "type": "worn"
+      },
+      "name": "Watch",
+      "notes": "",
+      "options": {},
+      "ownerID": "19BB3A79-7F08-4660-AB5F-6544A35D6B7F",
+      "packLast": true,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "6E365809-6DE9-43F8-8E24-B467E9CB41D4",
+      "isPacked": false,
+      "kind": "watchCharger",
+      "location": {
+        "type": "unpacked"
+      },
+      "name": "Watch charger",
+      "notes": "",
+      "options": {},
+      "ownerID": "19BB3A79-7F08-4660-AB5F-6544A35D6B7F",
+      "packLast": true,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "19791613-7CFD-4ACF-84AF-3662BD1A9FEA",
+      "isPacked": false,
+      "kind": "toothbrush",
+      "location": {
+        "type": "unpacked"
+      },
+      "name": "Toothbrushes",
+      "notes": "",
+      "options": {},
+      "packLast": true,
+      "quantity": 2,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "DB4F92A6-44FB-466F-862A-8DC9547B8BB7",
+      "isPacked": false,
+      "kind": "waterBottle",
+      "location": {
+        "type": "unpacked"
+      },
+      "name": "Water bottle",
+      "notes": "",
+      "options": {},
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "2F514750-1FA4-4D4B-9588-11DE953F12AA",
+      "isPacked": false,
+      "kind": "plugAdapter",
+      "location": {
+        "type": "unpacked"
+      },
+      "name": "Adapter I → G",
+      "notes": "",
+      "options": {
+        "adapterFrom": "typeIEarthed",
+        "adapterTo": "G"
+      },
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    }
+  ],
+  "schemaVersion": 1,
+  "settings": {
+    "nearLimitPercent": 90,
+    "weightUnit": "kilograms"
+  },
+  "startDate": "2027-01-10T00:00:00Z",
+  "travellers": [
+    {
+      "colourIndex": 0,
+      "id": "8E93A2AB-04BD-4A27-ADC6-42A7111AA513",
+      "name": "Alice"
+    },
+    {
+      "colourIndex": 1,
+      "id": "19BB3A79-7F08-4660-AB5F-6544A35D6B7F",
+      "name": "Ben"
+    }
+  ],
+  "weighIns": [
+    {
+      "bagID": "707CCCE4-9147-40ED-929C-31F97890D3FD",
+      "contents": {
+        "0F02F94F-DB05-4321-BAFB-2731C4E1CC80": 1,
+        "0F9FC656-5012-4CDE-9F98-DB8B162C2CEE": 1,
+        "100BC249-6191-4179-B120-C84354F7D340": 5,
+        "328067D0-E435-4028-9574-504CFB19B6BD": 1,
+        "3972B95D-5847-40C2-A9F0-24619939B640": 1,
+        "514A0551-F80F-4736-9308-F206255F6931": 6,
+        "57145BF0-E497-4C28-AD98-7E3A834EAE90": 1,
+        "97241F7D-132C-4660-B8A8-08C7D6F596A0": 1,
+        "B4EE913A-F25F-4F2B-95AB-E3750C110660": 1,
+        "B7AD730E-EC0A-4DB0-B580-30D3EA18421E": 1,
+        "BFFC9765-33CE-4D31-B2F0-366DC95E2A62": 1,
+        "C65B3FE2-47E4-4246-AD67-06A28F2D8560": 6,
+        "CC748D25-65B1-492F-92F6-8BEEE6887D87": 2
+      },
+      "date": "2027-01-08T19:30:00Z",
+      "forecastGrams": 21000,
+      "grams": 23400,
+      "id": "D4D8D986-EDA6-4906-8511-8B395810E972"
+    }
+  ]
+}

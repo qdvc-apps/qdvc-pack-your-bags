@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.0
+
+- First build of the macOS app (macOS 15 and later): a document-based SwiftUI app with one
+  `.packyourbags` JSON file per trip, an outline, an inspector, and a RealityKit 3D view with every
+  model generated in code.
+- Flatlay (grouped by bag, category or owner) and Packed views (bags standing; click to open a bag
+  and its organisers), with packing by dragging in 3D or in the outline.
+- Weigh-in board: gauges against allowances, scale readings with history, changes since the last
+  weigh-in, and move suggestions for bags that are over.
+- Checks for plugs against destination sockets and adapters, powerbanks, liquids, laptops, weight,
+  size and shared allowances; a checklist with "pack last" items, progress and AirTags.
+- Travellers, flights and allowances; "Where's my…?" search; New Trip From This, Return Trip,
+  clothing quantities from the trip's length; Markdown and PDF packing lists; a sample trip.
+
 ## 0.0.1 (planning)
 
 - Draft specification: object model, built-in catalogue with estimated weights, allowances, views,

@@ -1,0 +1,353 @@
+import PackYourBagsCore
+import SwiftUI
+
+/// The selected object, or the trip when nothing is selected. Bindings are passed explicitly
+/// (inspectors are hosted separately, so `@Environment` models aren't reliable there).
+struct InspectorView: View {
+    @Binding var trip: Trip
+    let ui: TripUIState
+
+    var body: some View {
+        if let id = ui.selection, let object = $trip.object(id) {
+            ObjectInspector(trip: $trip, object: object, ui: ui)
+                .id(id)
+        } else {
+            TripSummaryInspector(trip: $trip, ui: ui)
+        }
+    }
+}
+
+struct ObjectInspector: View {
+    @Binding var trip: Trip
+    @Binding var object: PackObject
+    let ui: TripUIState
+
+    var body: some View {
+        let unit = trip.settings.weightUnit
+        Form {
+            Section {
+                HStack(spacing: 10) {
+                    Image(systemName: object.kind.symbolName)
+                        .font(.title2)
+                        .foregroundStyle(Hex.color(Hex.shade(object.options.colourHex ?? object.kind.colourHex, 0.7)))
+                    VStack(alignment: .leading) {
+                        Text(object.displayName).font(.headline)
+                        Text(levelText).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                CommitTextField(title: "Name", text: $object.name, prompt: object.kind.displayName)
+                if object.level == .item {
+                    Stepper(value: $object.quantity.guarded(), in: 1...99) {
+                        Text("Quantity: \(object.quantity)")
+                    }
+                }
+                if !trip.travellers.isEmpty {
+                    Picker("Owner", selection: $object.ownerID.guarded()) {
+                        Text("Shared").tag(UUID?.none)
+                        ForEach(trip.travellers) { t in Text(t.name).tag(Optional(t.id)) }
+                    }
+                }
+                Picker("Where", selection: locationBinding) {
+                    ForEach(trip.destinations(for: object.id), id: \.self) { place in
+                        Text(trip.locationName(place)).tag(place)
+                    }
+                }
+                Text(trip.pathText(of: object.id)).font(.caption).foregroundStyle(.secondary)
+                Toggle("Ticked off as packed", isOn: $object.isPacked.guarded())
+                Toggle("Pack last", isOn: $object.packLast.guarded())
+                    .help("For things you use until you leave, like a toothbrush or a phone charger")
+            }
+
+            Section("Weight") {
+                WeightField(title: object.quantity > 1 ? "Each" : "Weight", grams: $object.weightGrams, unit: unit,
+                            placeholderGrams: object.kind.defaultWeightGrams(object.options))
+                if object.weightGrams != nil {
+                    Toggle("Weighed on a scale", isOn: $object.weightWasWeighed.guarded())
+                } else {
+                    Text("Estimated. Type a weight, or weigh it on a kitchen scale, for better forecasts.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if object.quantity > 1 {
+                    LabeledContent("All \(object.quantity)", value: WeightFormat.string(grams: object.ownWeightGrams, unit: unit))
+                }
+                if object.isBag {
+                    LabeledContent("With contents",
+                                   value: WeightFormat.string(grams: trip.forecastGrams(object.id), unit: unit,
+                                                              alwaysLarge: true))
+                }
+            }
+
+            OptionsSection(trip: $trip, object: $object)
+
+            if object.level == .bag1 {
+                BagSection(trip: $trip, bagID: object.id, ui: ui)
+            }
+
+            Section("Notes") {
+                CommitTextField(title: "Notes", text: $object.notes, prompt: "Anything to remember", vertical: true)
+            }
+
+            Section {
+                if object.isBag {
+                    Button("Open in Packed View") { ui.open(object.id, in: trip) }
+                }
+                Button("Duplicate") {
+                    if let copy = trip.duplicate(object.id) { ui.selection = copy }
+                }
+                Button("Delete", role: .destructive) {
+                    let id = object.id
+                    ui.selection = nil
+                    trip.remove(id)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var levelText: String {
+        switch object.level {
+        case .bag1: return "Level 1 bag · \(object.kind.displayName)"
+        case .bag2: return "Level 2 bag · \(object.kind.displayName)"
+        case .item: return object.kind.displayName
+        }
+    }
+
+    private var locationBinding: Binding<Location> {
+        Binding(get: { object.location }, set: { new in
+            guard new != object.location else { return }
+            do {
+                try trip.move(object.id, to: new)
+            } catch {
+                ui.show(error.localizedDescription)
+            }
+        })
+    }
+}
+
+/// The options only some kinds have.
+struct OptionsSection: View {
+    @Binding var trip: Trip
+    @Binding var object: PackObject
+
+    var body: some View {
+        let kind = object.kind
+        if kind.hasPlug || kind == .plugAdapter || kind == .suitcase || kind == .outerwear || kind == .powerbank
+            || kind.isLiquid || object.isBag || kind == .other {
+            Section("Details") {
+                if kind.hasPlug {
+                    Picker("Plug", selection: $object.options.plugType.guarded()) {
+                        Text("Not set").tag(PlugType?.none)
+                        ForEach(PlugType.allCases, id: \.self) { p in Text(p.displayName).tag(Optional(p)) }
+                    }
+                }
+                if kind == .plugAdapter {
+                    Picker("Takes", selection: $object.options.adapterFrom.guarded()) {
+                        Text("Not set").tag(PlugType?.none)
+                        ForEach(PlugType.allCases, id: \.self) { p in Text(p.displayName + " plugs").tag(Optional(p)) }
+                    }
+                    Picker("Fits", selection: $object.options.adapterTo.guarded()) {
+                        Text("Not set").tag(SocketType?.none)
+                        ForEach(SocketType.allCases, id: \.self) { s in Text(s.displayName + " sockets").tag(Optional(s)) }
+                    }
+                }
+                if kind == .suitcase {
+                    Picker("Size", selection: Binding($object.options.suitcaseSize, default: .medium)) {
+                        ForEach(SuitcaseSize.allCases, id: \.self) { s in
+                            Text("\(s.displayName) (\(s.dimensions.description))").tag(s)
+                        }
+                    }
+                }
+                if kind == .outerwear {
+                    Picker("Kind", selection: Binding($object.options.outerwear, default: .jacket)) {
+                        ForEach(Outerwear.allCases, id: \.self) { o in Text(o.displayName).tag(o) }
+                    }
+                }
+                if kind == .powerbank {
+                    OptionalIntField(title: "Capacity", value: $object.options.capacityMilliampHours, suffix: "mAh")
+                    if let wh = object.options.wattHours {
+                        Text("About \(Int(wh.rounded())) Wh (at 3.7 V)").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if kind.isLiquid {
+                    OptionalIntField(title: "Volume", value: $object.options.volumeMillilitres, suffix: "ml")
+                }
+                if object.isBag || kind == .other {
+                    ColorPicker("Colour", selection: colourBinding, supportsOpacity: false)
+                    DimensionsEditor(object: $object)
+                }
+            }
+        }
+    }
+
+    private var colourBinding: Binding<Color> {
+        Binding(get: { Hex.color(object.options.colourHex ?? object.kind.colourHex) }, set: { new in
+            let hex = Hex.string(from: new)
+            if hex != object.options.colourHex { object.options.colourHex = hex }
+        })
+    }
+}
+
+struct DimensionsEditor: View {
+    @Binding var object: PackObject
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(object.isBag && object.level == .bag1 ? "Size (width × depth × height)" : "Size (width × depth × thickness)")
+                .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                OptionalDoubleField(title: "W", value: side(\.width))
+                OptionalDoubleField(title: "D", value: side(\.depth))
+                OptionalDoubleField(title: "H", value: side(\.height))
+            }
+            if object.options.dimensionsCm != nil {
+                Button("Use the Standard Size") { object.options.dimensionsCm = nil }
+                    .buttonStyle(.link)
+                    .font(.caption)
+            }
+        }
+    }
+
+    private func side(_ path: WritableKeyPath<Dimensions, Double>) -> Binding<Double?> {
+        Binding(get: { object.dimensions[keyPath: path] }, set: { new in
+            guard let new else { return }
+            var d = object.dimensions
+            d[keyPath: path] = new
+            if d != object.options.dimensionsCm { object.options.dimensionsCm = d }
+        })
+    }
+}
+
+/// Allowances and the weigh-in for a Level 1 bag.
+struct BagSection: View {
+    @Binding var trip: Trip
+    let bagID: UUID
+    let ui: TripUIState
+
+    var body: some View {
+        let unit = trip.settings.weightUnit
+        Section("Airline allowance") {
+            if trip.allowances.isEmpty {
+                Text("Add the airline's allowances in Trip Details, then match this bag to one.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("Trip Details…") { ui.sheet = .tripDetails }
+            } else {
+                ForEach(groups, id: \.flightID) { group in
+                    Picker(group.title, selection: allowanceBinding(for: group.flightID)) {
+                        Text("None").tag(UUID?.none)
+                        ForEach(trip.allowances.filter { $0.flightID == group.flightID }) { a in
+                            Text(allowanceText(a, unit: unit)).tag(Optional(a.id))
+                        }
+                    }
+                }
+            }
+            if let limit = trip.weightLimitGrams(bagID) {
+                LabeledContent("Limit", value: WeightFormat.string(grams: limit, unit: unit, alwaysLarge: true))
+            }
+            LabeledContent("Now (estimated)",
+                           value: WeightFormat.string(grams: trip.estimatedCurrentGrams(bagID), unit: unit, alwaysLarge: true))
+            if let last = trip.latestWeighIn(for: bagID) {
+                LabeledContent("Last weighed", value: WeightFormat.string(grams: last.grams, unit: unit, alwaysLarge: true))
+            }
+            if trip.bagContainsAirTag(bagID) {
+                Label("An AirTag is inside", systemImage: "airtag")
+            }
+            Button("Weigh-in…") {
+                ui.selection = bagID
+                ui.mode = .weighIn
+            }
+        }
+    }
+
+    private struct FlightGroup {
+        let flightID: UUID?
+        let title: String
+    }
+
+    private var groups: [FlightGroup] {
+        var out: [FlightGroup] = []
+        if trip.allowances.contains(where: { $0.flightID == nil }) {
+            out.append(FlightGroup(flightID: nil, title: trip.flights.isEmpty ? "Allowance" : "All flights"))
+        }
+        for f in trip.flights where trip.allowances.contains(where: { $0.flightID == f.id }) {
+            out.append(FlightGroup(flightID: f.id, title: f.displayName))
+        }
+        return out
+    }
+
+    private func allowanceBinding(for flightID: UUID?) -> Binding<UUID?> {
+        Binding(get: {
+            trip.object(bagID)?.allowanceIDs.first { trip.allowance($0)?.flightID == flightID }
+        }, set: { new in
+            let current = trip.object(bagID)?.allowanceIDs.first { trip.allowance($0)?.flightID == flightID }
+            if new != current { trip.match(bag: bagID, flight: flightID, to: new) }
+        })
+    }
+
+    private func allowanceText(_ a: BagAllowance, unit: WeightUnit) -> String {
+        var s = a.name
+        if let g = a.maxWeightGrams { s += " · " + WeightFormat.string(grams: g, unit: unit, alwaysLarge: true) }
+        if let t = trip.traveller(a.travellerID) { s += " · \(t.name)" }
+        return s
+    }
+}
+
+/// With nothing selected: the trip at a glance.
+struct TripSummaryInspector: View {
+    @Binding var trip: Trip
+    let ui: TripUIState
+
+    var body: some View {
+        let unit = trip.settings.weightUnit
+        Form {
+            Section("Trip") {
+                CommitTextField(title: "Name", text: $trip.name)
+                if let s = trip.startDate {
+                    LabeledContent("Dates", value: dateText(s, trip.endDate))
+                }
+                if let n = trip.nights {
+                    LabeledContent("Nights", value: "\(n)")
+                }
+                let places = trip.destinations.compactMap { Countries.named($0)?.name }
+                if !places.isEmpty {
+                    LabeledContent("Going to", value: places.joined(separator: ", "))
+                }
+                if !trip.travellers.isEmpty {
+                    LabeledContent("Travellers", value: trip.travellers.map(\.name).joined(separator: ", "))
+                }
+                Button("Trip Details…") { ui.sheet = .tripDetails }
+            }
+            Section("Bags") {
+                if trip.rootBags.isEmpty {
+                    Text("No bags yet.").foregroundStyle(.secondary)
+                }
+                ForEach(trip.rootBags) { bag in
+                    Button {
+                        ui.selection = bag.id
+                    } label: {
+                        LabeledContent(bag.displayName,
+                                       value: WeightFormat.string(grams: trip.estimatedCurrentGrams(bag.id), unit: unit,
+                                                                  alwaysLarge: true))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Section("Helpers") {
+                Button("Clothing for the Trip's Length…") { ui.sheet = .clothing }
+                    .disabled(trip.nights == nil)
+                if trip.nights == nil {
+                    Text("Set the trip's dates to get suggestions.").font(.caption).foregroundStyle(.secondary)
+                }
+                if trip.objects.isEmpty {
+                    Button("Add a Starter Set") { trip.addStarterSet() }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func dateText(_ start: Date, _ end: Date?) -> String {
+        let f = DateFormatter()
+        f.dateStyle = .medium
+        return end.map { "\(f.string(from: start)) – \(f.string(from: $0))" } ?? f.string(from: start)
+    }
+}

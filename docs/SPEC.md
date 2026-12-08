@@ -1,8 +1,8 @@
-# QDVC Pack Your Bags: specification (draft)
+# QDVC Pack Your Bags: specification
 
-Status: **step 1 of the roadmap** (requirements, clarifying questions, app icon). Nothing is built yet.
-Items marked **Proposed** are suggestions waiting for the owner's decision. Items marked **Decided**
-were settled in the conversation recorded in `ai-assistance-logs/`.
+Status: **step 2 of the roadmap**: the first build of the macOS app (0.1.0). Every proposal
+from step 1 was accepted by the owner, so all are now marked **Decided** and built. Decisions were
+made in the conversation recorded in `ai-assistance-logs/`.
 
 ## 1. Purpose
 
@@ -21,8 +21,8 @@ and weigh it.
 | 3D models | **Decided:** every model is generated in code (stylised, rounded, "toy-like" low-poly shapes built from RealityKit mesh primitives and generated meshes). No external model files, and no import. |
 | Storage | **Decided:** one file per trip, `Name.packyourbags`, containing JSON. The app is document-based: New, Open, Save, Duplicate and Recent work as in any Mac app. |
 | App icon | **Decided:** a soft, rounded isometric suitcase in pastel sky blue with travel stickers, a luggage tag and a passport, on the "Sherbet" palette (peach to pink). Chosen from four drafts (`design/icon-options/icon-options.png`). |
-| Bundle identifier | **Proposed:** `org.qdvc.packyourbags.mac`, following `org.qdvc.articulate.mac`. |
-| Repository | **Proposed:** `qdvc-apps/qdvc-pack-your-bags`, flat layout like `qdvc-progress-mac` (no `macos/` subfolder, since a GTK port of a 3D app is unlikely). |
+| Bundle identifier | **Decided:** `qdvc.packyourbags.mac`. The trip file type is `qdvc.packyourbags.trip` (conforms to `public.json`). |
+| Repository | **Decided:** `qdvc-apps/qdvc-pack-your-bags`, flat layout like `qdvc-progress-mac`. |
 
 ## 3. Object model
 
@@ -30,11 +30,11 @@ and weigh it.
 
 | Level | Can be placed in | Notes |
 | --- | --- | --- |
-| Level 1 bag | Nothing (stands on the floor), **Proposed:** or another Level 1 bag | The bags an airline counts. Each one can be matched to an allowance. |
+| Level 1 bag | Nothing (stands on the floor), **Decided:** or another Level 1 bag | The bags an airline counts. Each one can be matched to an allowance. |
 | Level 2 bag | A Level 1 bag | Organisers inside the big bags. |
 | Inventory item | A Level 2 bag or a Level 1 bag | The Document folder accepts documents only. |
 
-**Proposed:** two more places an item can be, outside any bag:
+**Decided:** two more places an item can be, outside any bag:
 
 - **Not packed yet** (the default for new objects), shown on the flatlay "floor".
 - **Worn / carried** by a traveller (the jacket you wear on the plane, glasses, smart watch). Counts
@@ -49,7 +49,7 @@ typing it or by weighing it on a kitchen scale.
 | --- | --- | --- | --- |
 | Weekender bag | 1 | 1.0 kg | |
 | Backpack | 1 | 0.9 kg | |
-| Suitcase | 1 | 3.5 kg | **Proposed:** size: cabin (55 × 40 × 23 cm, 2.4 kg), medium, large |
+| Suitcase | 1 | 3.5 kg | **Decided:** size: cabin (55 × 40 × 23 cm, 2.4 kg), medium, large |
 | Travel pram bag (modelled after the Stokke/Babyzen YOYO) | 1 | 0.5 kg | |
 | Sling bag | 1 | 0.3 kg | |
 | Pouch | 2 | 0.05 kg | |
@@ -65,14 +65,14 @@ typing it or by weighing it on a kitchen scale.
 | Cable: IEC figure 8 | item | 0.15 kg | Plug type [1] |
 | Cable: USB-C | item | 0.04 kg | |
 | Small tray | item | 0.1 kg | |
-| Plug adapter | item | 0.08 kg | **Proposed:** from plug type, to socket type |
+| Plug adapter | item | 0.08 kg | **Decided:** from plug type, to socket type |
 | Multi-port USB charging block | item | 0.3 kg | (Usually powered through the figure-8 cable) |
 | Compact USB charging plug | item | 0.06 kg | Plug type [1] |
 | USB fan | item | 0.15 kg | |
-| Powerbank | item | 0.3 kg | **Proposed:** capacity in mAh, shown as Wh |
+| Powerbank | item | 0.3 kg | **Decided:** capacity in mAh, shown as Wh |
 | Travel pram (modelled after the Stokke/Babyzen YOYO) | item | 6.0 kg | |
-| Shampoo | item | 0.1 kg | **Proposed:** volume in ml |
-| Toothpaste | item | 0.08 kg | **Proposed:** volume in ml |
+| Shampoo | item | 0.1 kg | **Decided:** volume in ml |
+| Toothpaste | item | 0.08 kg | **Decided:** volume in ml |
 | Toothbrush | item | 0.02 kg | |
 | AirTag | item | 0.011 kg | |
 | Health materials (bandages, throat lozenges) | item | 0.1 kg | |
@@ -95,16 +95,16 @@ typing it or by weighing it on a kitchen scale.
 [1] Plug type, chosen per object: Type I with earthing pin, Type I without earthing pin, Type G,
 Type F. More types can be added later.
 
-**Proposed:** a generic "Other item" (a rounded box with a custom name, weight and colour) for
+**Decided:** a generic "Other item" (a rounded box with a custom name, weight and colour) for
 anything not in the catalogue, such as souvenirs.
 
 ### 3.3 Per-object properties
 
 Every object added to a trip has: kind, custom name ("Alice's toothbrush", "MacBook Pro",
-"Backup shampoo"), where it is (container, Not packed yet, or **Proposed:** worn by a traveller),
+"Backup shampoo"), where it is (container, Not packed yet, or **Decided:** worn by a traveller),
 weight (default, typed or weighed), notes, and the kind's options (plug type, size and so on).
 
-**Proposed** additions:
+**Decided** additions:
 
 - **Quantity**, so "Socks × 5" is one object drawn as a neat stack, rather than five objects.
 - **Owner** (a traveller), with a colour, so a family trip can tell Alice's things from Bob's.
@@ -118,11 +118,11 @@ weight (default, typed or weighed), notes, and the kind's options (plug type, si
 For each trip you list the airline's baggage allowances and match each Level 1 bag to one of them.
 
 An allowance has: a name ("Checked bag 1", "Cabin bag"), the airline, a kind (checked, cabin,
-personal item, special item such as a pram), and a maximum weight. **Proposed:** optional maximum
+personal item, special item such as a pram), and a maximum weight. **Decided:** optional maximum
 dimensions (L × W × H, or a linear total in cm) checked against the bag's size; a piece count; and a
 traveller, for family trips.
 
-**Question:** do you need trips with several flights on different airlines? **Proposed:** a trip can
+A trip can
 list several flights, each with its own allowances. A bag's limit is then the strictest one on the
 journey.
 
@@ -133,7 +133,7 @@ journey.
 2. **Packed.** The Level 1 bags stand side by side, closed. Clicking a bag opens it and lays out its
    contents as a flatlay. Level 2 bags inside it appear closed, and clicking one opens it in the same
    way. A breadcrumb (Trip › Suitcase › Toiletry pouch) leads back out.
-3. **Outline and inspector (Proposed).** A sidebar tree of the trip (bags, their contents, unpacked
+3. **Outline and inspector (Decided).** A sidebar tree of the trip (bags, their contents, unpacked
    objects) for fast keyboard editing, and an inspector for the selected object. Selecting in the
    outline selects in 3D, and the other way round.
 
@@ -146,19 +146,19 @@ The usual loop: pack some things, weigh a Level 1 bag, compare it with its allow
 again. The **Weigh-in** panel (one per Level 1 bag) supports it:
 
 - A large gauge: the latest reading against the allowance, with a green / amber / red band
-  (**Proposed:** amber from 90 %).
+  (**Decided:** amber from 90 %).
 - **Forecast:** the bag's weight from its empty weight plus the weights of its contents, so you can
   see the effect of a change before getting the scale out again.
 - **Enter reading:** type the number the luggage scale shows. Each reading is kept with its time.
 - **Since last weigh-in:** what was added or removed since the previous reading, and how far the
   reading differs from the forecast (which helps to correct the estimated weights).
-- **Headroom:** "2.3 kg to spare" or "1.1 kg over", in kg (**Proposed:** pounds as an option).
-- **Proposed:** suggestions when a bag is over: "Moving Laptop (1.4 kg) to Backpack brings Suitcase
+- **Headroom:** "2.3 kg to spare" or "1.1 kg over", in kg (**Decided:** pounds as an option).
+- **Decided:** suggestions when a bag is over: "Moving Laptop (1.4 kg) to Backpack brings Suitcase
   under 23 kg", only to bags with room to spare.
 
-## 7. Proposed extra features
+## 7. Extra features
 
-Each of these is cheap to add given the model above. To be confirmed.
+All of these are built.
 
 1. **Destination plug check.** Set the countries the trip visits. The app knows their socket types
    and warns when a charger, figure-8 cable or compact USB plug won't fit and no matching adapter is
@@ -175,8 +175,17 @@ Each of these is cheap to add given the model above. To be confirmed.
 6. **Packing list export** as Markdown or PDF, per bag, for printing or sharing.
 7. **AirTag badge** on any bag that contains an AirTag.
 
-## 8. Open questions
+## 8. Answers to the step 1 questions
 
-See the conversation log for the full list. In short: containment edge cases (bags inside bags,
-worn items), quantities, packed ticks, travellers, several flights, allowance dimensions, adapter
-direction, which of the proposed features to include, the bundle identifier and the repository name.
+All yes: Level 1 bags can go inside Level 1 bags; there is a worn or carried place per traveller (not
+for Level 1 bags); objects have owners; trips can have several flights, each with its own allowances,
+and a bag's limit is the strictest; objects have quantities; "packed" is a tick separate from where an
+object is planned to go, with a "pack last" flag; allowances have optional size limits and suitcases
+come in three sizes; plug adapters record the plug they take and the socket they fit. All the extra
+features in section 7 are built.
+
+## 9. Not yet done
+
+- Hover labels in 3D (names show in the outline, inspector and checklist instead).
+- An opening animation when a bag is clicked (the view changes with the camera gliding to it).
+- Importing your own 3D models (decided against in step 1: all models are built in code).

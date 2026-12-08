@@ -6,40 +6,58 @@ A native macOS app that makes preparing and packing for an overseas trip fun, us
 
 Plan a trip, add bags and items from a built-in catalogue of 3D objects and give them your own names
 ("Alice's toothbrush", "MacBook Pro"), put items into pouches and pouches into suitcases, and match
-each bag to the airline's allowance. While packing, the weigh-in panel helps with the usual loop: pack
-some things, weigh the bag, compare it with the allowance, pack more, weigh again. You can see the trip
-as a flatlay of everything, or packed away into bags, opening each bag to see its contents.
+each bag to the airline's allowance. While packing, the weigh-in board helps with the usual loop: pack
+some things, weigh the bag, compare it with the allowance, pack more, weigh again.
 
 Part of the [QDVC](https://github.com/qdvc-apps) suite.
 
-## Status
+## Features
 
-Planning (step 1 of the roadmap). The requirements, decisions and open questions are in
-[docs/SPEC.md](docs/SPEC.md). The app icon is final. The app itself is built in step 2.
+- **Flatlay:** every object in the trip laid out neatly on a table, grouped by bag, category or owner.
+- **Packed:** the bags standing side by side. Click a bag to open it and see its contents laid out;
+  click a pouch or folder inside to open that too. A breadcrumb leads back out.
+- **Packing by dragging:** drag things onto a bag, a group or the "Take out" zone, in 3D or in the outline.
+- **Weigh-in board:** a gauge per bag against its allowance, scale readings with history, what went in
+  or out since the last weigh-in, and suggestions such as "Move MacBook Pro (1.6 kg) to Day backpack".
+- **Checks:** plugs against the sockets at your destinations (and whether you packed an adapter),
+  powerbanks in checked bags, powerbanks over 100 Wh, liquids over 100 ml or outside the resealable bag
+  in the cabin, bags over their weight or size limits, and allowances shared by too many bags.
+- **Checklist:** things to pack last ("Before you leave"), progress per bag, and which bags have an AirTag.
+- **"Where's my…?"** search, which opens the bags around what you're looking for.
+- **Travellers** who own things and wear or carry them, flights with their own allowances, and pounds
+  or kilograms.
+- **New Trip From This** and **Return Trip** (reversed flights, consumables left out), clothing
+  quantities from the trip's length, and the packing list as Markdown or PDF.
 
-| | |
-| --- | --- |
-| Platform | macOS 15 Sequoia or later (Liquid Glass on macOS 26) |
-| Built with | Swift, SwiftUI, AppKit and RealityKit, as a Swift package |
-| 3D models | All generated in code; no external model files |
-| Trip files | `Name.packyourbags` (JSON), one per trip |
+All 3D models are generated in code with RealityKit; there are no model files.
+
+## Requirements
+
+- macOS 15 Sequoia or later (Liquid Glass on macOS 26 and later, when built with the macOS 26 SDK).
+- Full Xcode to build (not just the Command Line Tools).
+
+## Building
+
+```
+scripts/build-app.sh --install     # builds, signs ad hoc, and copies to ~/Applications
+swift test                         # tests of the core (also run on Linux)
+```
+
+Open `sample-trips/Singapore family trip.packyourbags` to see a trip with things to fix.
 
 ## Repository layout
 
 ```
-docs/SPEC.md                 requirements, decisions and open questions
-docs/MAINTENANCE.md          the icon generator, and traps to avoid (from QDVC Cursed Knowledge)
+Sources/PackYourBagsCore/    the trip model, rules, checks, layout and packing list (Foundation only)
+Sources/QDVCPackYourBags/    the macOS app: SwiftUI, AppKit and RealityKit
+Tests/PackYourBagsCoreTests/ tests of the core
+Resources/                   Info.plist (with the .packyourbags document type) and the app icon
+scripts/build-app.sh         builds and signs the .app
 tools/make_icon.py           generates Resources/AppIcon.svg and AppIcon.icns
-Resources/                   app icon (Info.plist and entitlements follow in step 2)
+sample-trips/                a sample trip
+docs/SPEC.md                 requirements and decisions
+docs/MAINTENANCE.md          how it fits together, and traps to avoid (from QDVC Cursed Knowledge)
 design/icon-options/         the four draft icons the final one was chosen from
 cursed-knowledge-reports/    reports for the QDVC Cursed Knowledge repo
 ai-assistance-logs/          records of AI-assisted development sessions
 ```
-
-## App icon
-
-```
-python3 tools/make_icon.py --preview
-```
-
-Needs `rsvg-convert` (`brew install librsvg`). See [docs/MAINTENANCE.md](docs/MAINTENANCE.md).
