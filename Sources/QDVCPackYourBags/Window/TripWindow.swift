@@ -22,6 +22,7 @@ struct TripWindow: View {
             InspectorView(trip: $document.trip, ui: ui)
                 .inspectorColumnWidth(min: 270, ideal: 310, max: 440)
         }
+        .focusedSceneValue(\.tripUI, ui)
         .searchable(text: $ui.searchText, placement: .toolbar, prompt: "Where's my…?")
         .onSubmit(of: .search) {
             if let first = document.trip.search(ui.searchText).first {
@@ -36,7 +37,7 @@ struct TripWindow: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .help("Flatlay, packed bags, weigh-in, or checklist")
+                .help("Flatlay ⌘1, packed bags ⌘2, weigh-in ⌘3, or checklist ⌘4")
 
                 AddObjectMenu(trip: $document.trip, ui: ui)
 

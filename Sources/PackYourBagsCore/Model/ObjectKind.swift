@@ -31,7 +31,8 @@ public enum ObjectCategory: String, Codable, CaseIterable, Sendable {
 
 /// Size in centimetres, in the object's resting pose: items lie flat
 /// (width across, depth front to back, height = thickness); Level 1 bags
-/// stand upright (width across, depth = thickness, height up).
+/// stand upright (width across, depth = thickness, height up). The travel pram
+/// is the one item that stands: it's shown unfolded, 82 cm long and a metre tall.
 public struct Dimensions: Codable, Equatable, Hashable, Sendable {
     public var width: Double
     public var depth: Double
@@ -103,7 +104,7 @@ public enum ObjectKind: String, Codable, CaseIterable, Sendable {
         case .suitcase: return (options.suitcaseSize ?? .medium).dimensions
         case .outerwear:
             return (options.outerwear ?? .jacket) == .coat
-                ? Dimensions(width: 38, depth: 50, height: 8) : Dimensions(width: 34, depth: 42, height: 6)
+                ? Dimensions(width: 50, depth: 70, height: 5) : Dimensions(width: 49, depth: 52, height: 4)
         default: return info.size
         }
     }
@@ -149,22 +150,22 @@ public struct KindInfo: Sendable {
             .backpack: k("Backpack", .bag1, .bags, 900, 30, 18, 45, "#F4A6A6", "backpack.fill"),
             .suitcase: k("Suitcase", .bag1, .bags, 3600, 44, 27, 68, "#9CCBF2", "suitcase.rolling.fill"),
             .pramBag: k("Travel pram bag", .bag1, .bags, 500, 56, 22, 48, "#7D8A99", "case.fill"),
-            .slingBag: k("Sling bag", .bag1, .bags, 300, 26, 9, 16, "#B9A2E8", "handbag.fill"),
+            .slingBag: k("Sling bag", .bag1, .bags, 300, 33, 10, 14, "#B9A2E8", "handbag.fill"),
 
             .pouch: k("Pouch", .bag2, .organisers, 50, 22, 14, 6, "#F7D07A", "bag"),
             .resealableBag: k("Resealable plastic bag", .bag2, .organisers, 5, 20, 20, 1.5, "#DDF3FF", "drop.fill"),
             .documentFolder: k("Document folder", .bag2, .organisers, 150, 33, 24, 2, "#7FCDBB", "folder.fill"),
 
-            .trousers: k("Trousers", .item, .clothing, 500, 28, 38, 4, "#5D7FB8", "figure.walk"),
-            .shirt: k("Shirt", .item, .clothing, 200, 26, 32, 3, "#A7C7E7", "tshirt.fill"),
-            .underwear: k("Underwear", .item, .clothing, 60, 16, 13, 2, "#F4C2C2", "tshirt"),
-            .socks: k("Socks", .item, .clothing, 50, 10, 14, 4, "#F6B26B", "shoeprints.fill"),
-            .belt: k("Belt", .item, .clothing, 150, 10, 10, 4, "#7B5134", "circle.dashed"),
-            .outerwear: k("Jacket or coat", .item, .clothing, 800, 34, 42, 6, "#E9967A", "wind.snow"),
+            .trousers: k("Trousers", .item, .clothing, 500, 32, 52, 2.6, "#5D7FB8", "figure.walk"),
+            .shirt: k("Shirt", .item, .clothing, 200, 26, 32, 3.3, "#A7C7E7", "tshirt.fill"),
+            .underwear: k("Underwear", .item, .clothing, 60, 18, 15, 1.6, "#F4C2C2", "tshirt"),
+            .socks: k("Socks", .item, .clothing, 50, 15, 14, 2.4, "#F6B26B", "shoeprints.fill"),
+            .belt: k("Belt", .item, .clothing, 150, 10, 11.5, 3.6, "#7B5134", "circle.dashed"),
+            .outerwear: k("Jacket or coat", .item, .clothing, 800, 49, 52, 4, "#E9967A", "wind.snow"),
 
             .laptop: k("Laptop", .item, .electronics, 1400, 31, 22, 1.6, "#C9CDD2", "laptopcomputer"),
-            .iecCable: k("IEC figure 8 cable", .item, .electronics, 150, 12, 12, 4, "#3A3A3A", "cable.connector"),
-            .usbCCable: k("USB-C cable", .item, .electronics, 40, 9, 9, 2, "#F2F2F2", "cable.connector.horizontal"),
+            .iecCable: k("IEC figure 8 cable", .item, .electronics, 150, 20, 11, 3, "#3A3A3A", "cable.connector"),
+            .usbCCable: k("USB-C cable", .item, .electronics, 40, 12, 8, 1.6, "#F2F2F2", "cable.connector.horizontal"),
             .smallTray: k("Small tray", .item, .accessories, 100, 20, 14, 2.5, "#EAD7C3", "tray.fill"),
             .plugAdapter: k("Plug adapter", .item, .electronics, 80, 6, 5, 5, "#FAFAFA", "powerplug.fill"),
             .multiPortCharger: k("Multi-port USB charging block", .item, .electronics, 300, 10, 7, 3, "#EDEDED",
@@ -173,9 +174,9 @@ public struct KindInfo: Sendable {
             .usbFan: k("USB fan", .item, .electronics, 150, 12, 12, 4, "#9ED8C3", "fan.fill"),
             .powerbank: k("Powerbank", .item, .electronics, 300, 15, 7, 1.6, "#4A5568", "battery.100.bolt"),
 
-            .travelPram: k("Travel pram", .item, .baby, 6000, 52, 44, 18, "#C8B6A6", "stroller.fill"),
+            .travelPram: k("Travel pram", .item, .baby, 6000, 82, 44, 100, "#C8B6A6", "stroller.fill"),
 
-            .shampoo: k("Shampoo", .item, .toiletries, 100, 6, 16, 4, "#F9C5D1", "drop.fill"),
+            .shampoo: k("Shampoo", .item, .toiletries, 100, 4.4, 16.2, 4.4, "#F9C5D1", "drop.fill"),
             .toothpaste: k("Toothpaste", .item, .toiletries, 80, 4, 18, 3, "#FFFFFF", "mouth.fill"),
             .toothbrush: k("Toothbrush", .item, .toiletries, 20, 2, 19, 2, "#7ED9B9", "mouth"),
             .comb: k("Comb", .item, .toiletries, 20, 4, 18, 0.5, "#333F48", "comb.fill"),
@@ -186,7 +187,7 @@ public struct KindInfo: Sendable {
             .airTag: k("AirTag", .item, .accessories, 11, 3.2, 3.2, 0.8, "#FFFFFF", "airtag.fill"),
             .healthMaterials: k("Health materials", .item, .health, 100, 12, 9, 4, "#FFFFFF", "cross.case.fill"),
             .penAndPaper: k("Pen and paper", .item, .accessories, 50, 15, 21, 1.5, "#FFF6D6", "pencil"),
-            .glasses: k("Glasses", .item, .accessories, 30, 14, 5, 4, "#2B2230", "eyeglasses"),
+            .glasses: k("Glasses", .item, .accessories, 30, 14, 6, 2.5, "#2B2230", "eyeglasses"),
             .waterBottle: k("Water bottle", .item, .accessories, 300, 7, 24, 7, "#8FD3C8", "waterbottle.fill"),
             .smartWatch: k("Smart watch", .item, .electronics, 40, 4, 22, 1.2, "#2D2D2D", "applewatch"),
             .watchCharger: k("Smart watch charging puck cable", .item, .electronics, 30, 6, 6, 1, "#FFFFFF",

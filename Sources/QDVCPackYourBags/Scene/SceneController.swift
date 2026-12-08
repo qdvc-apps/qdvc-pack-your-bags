@@ -46,6 +46,7 @@ final class SceneController {
 
     static let selectionHex = "#F7B6C8"
     static let dropHex = "#BFE8CF"
+    static let platformHex = "#CDCBC8"
 
     func setUpIfNeeded() {
         guard !isSetUp else { return }
@@ -128,8 +129,8 @@ final class SceneController {
         [Float(l.minX + l.maxX) / 2, Float(l.minZ + l.maxZ) / 2]
     }
 
-    private func modelKey(_ o: PackObject, airTag: Bool) -> String {
-        "\(o.kind.rawValue)|\(o.options)|\(o.level == .item ? min(max(o.quantity, 1), 5) : 1)|\(airTag)"
+    private func modelKey(_ o: PackObject, pose: RestPose, airTag: Bool) -> String {
+        "\(o.kind.rawValue)|\(o.options)|\(o.level == .item ? min(max(o.quantity, 1), 5) : 1)|\(pose.rawValue)|\(airTag)"
     }
 
     private func syncObjects(_ input: SceneInput, animated: Bool) {
@@ -138,7 +139,7 @@ final class SceneController {
             guard let o = input.trip.object(p.objectID) else { continue }
             seen.insert(o.id)
             let airTag = o.level == .bag1 && input.trip.bagContainsAirTag(o.id)
-            let key = modelKey(o, airTag: airTag)
+            let key = modelKey(o, pose: p.pose, airTag: airTag)
             let target = transform(for: p)
             if let e = objectEntities[o.id], objectKeys[o.id] == key {
                 if e.position != target.translation || e.orientation != target.rotation {
@@ -150,7 +151,7 @@ final class SceneController {
                 }
             } else {
                 objectEntities[o.id]?.removeFromParent()
-                let e = makeEntity(o, airTag: airTag)
+                let e = makeEntity(o, pose: p.pose, airTag: airTag)
                 e.transform = target
                 world.addChild(e)
                 objectEntities[o.id] = e
@@ -164,10 +165,10 @@ final class SceneController {
         }
     }
 
-    private func makeEntity(_ o: PackObject, airTag: Bool) -> Entity {
+    private func makeEntity(_ o: PackObject, pose: RestPose, airTag: Bool) -> Entity {
         let e = Entity()
         e.name = "obj:" + o.id.uuidString
-        let unit = ModelFactory.model(for: o)
+        let unit = ModelFactory.model(for: o, pose: pose)
         let count = o.level == .item ? min(max(o.quantity, 1), 5) : 1
         let step = Float(max(o.dimensions.height, 0.2)) / 100
         for i in 0..<count {
@@ -178,7 +179,7 @@ final class SceneController {
             e.addChild(copy)
         }
         if airTag {
-            let top = Float(o.dimensions.height) / 100
+            let top = Float(LayoutEngine.posedSize(o, pose).height)
             let badge = ModelEntity(mesh: .generateCylinder(height: 0.008, radius: 0.022),
                                     materials: [Builder.material("#FFFFFF", roughness: 0.3)])
             badge.position = [0, top + 0.07, 0]
@@ -192,41 +193,47 @@ final class SceneController {
         return e
     }
 
+    /// Every model is built in its resting pose (the open suitcase is its own model), so a
+    /// placement only moves it: onto (x, z), raised to the platform it stands on.
     private func transform(for p: Placement) -> Transform {
-        switch p.pose {
-        case .flat, .standing:
-            return Transform(scale: [1, 1, 1], rotation: simd_quatf(angle: 0, axis: [0, 1, 0]),
-                             translation: [Float(p.x), 0, Float(p.z)])
-        case .lyingOnBack:
-            // Standing models have height along +y and their front towards +z. Turned onto their
-            // back, the front faces up, the top points away from the viewer, and the model is
-            // shifted so its footprint is centred on (x, z).
-            return Transform(scale: [1, 1, 1], rotation: simd_quatf(angle: -.pi / 2, axis: [1, 0, 0]),
-                             translation: [Float(p.x), Float(p.height / 2), Float(p.z + p.footprintDepth / 2)])
-        }
+        Transform(scale: [1, 1, 1], rotation: simd_quatf(angle: 0, axis: [0, 1, 0]),
+                  translation: [Float(p.x), Float(p.y), Float(p.z)])
     }
 
     // MARK: Regions and labels
 
     private func syncRegions(_ layout: SceneLayout) {
         for child in Array(regionLayer.children) { child.removeFromParent() }
+        let platform = Float(LayoutEngine.platformHeight)
         for r in layout.regions {
-            let mat = ModelEntity(mesh: .generatePlane(width: Float(r.width), depth: Float(r.depth), cornerRadius: 0.03),
-                                  materials: [Builder.material(r.isDropZone ? "#E2ECFA" : "#FFFFFF", roughness: 0.9)])
-            mat.position = [Float(r.centreX), 0.0006, Float(r.centreZ)]
-            regionLayer.addChild(mat)
+            // Clusters stand on a grey platform; drop zones are flat blue mats.
+            let surface: Float
+            if r.isDropZone {
+                let mat = ModelEntity(mesh: .generatePlane(width: Float(r.width), depth: Float(r.depth), cornerRadius: 0.03),
+                                      materials: [Builder.material("#E2ECFA", roughness: 0.9)])
+                mat.position = [Float(r.centreX), 0.0006, Float(r.centreZ)]
+                regionLayer.addChild(mat)
+                surface = 0.0006
+            } else {
+                let slab = ModelEntity(mesh: .generateBox(width: Float(r.width), height: platform, depth: Float(r.depth),
+                                                          cornerRadius: platform * 0.45),
+                                       materials: [Builder.material(SceneController.platformHex, roughness: 0.85)])
+                slab.position = [Float(r.centreX), platform / 2, Float(r.centreZ)]
+                regionLayer.addChild(slab)
+                surface = platform
+            }
 
             let x = Float(r.minX) + 0.025
-            let baselineZ = r.labelEdge == .back ? Float(r.minZ) + 0.048 : Float(r.maxZ) - 0.028
+            let baselineZ = r.labelEdge == .back ? Float(r.minZ) + 0.048 : Float(r.maxZ) - 0.024
             let maxWidth = Float(r.width) - 0.05
             let title = label(r.title, size: 0.03, colour: "#3B3F4A", weight: .semibold, maxWidth: maxWidth)
-            title.position = [x, 0.0012, baselineZ]
+            title.position = [x, surface + 0.0006, baselineZ]
             regionLayer.addChild(title)
             let used = title.model?.mesh.bounds.extents.x ?? 0
             if !r.subtitle.isEmpty && used + 0.08 < maxWidth {
                 let sub = label(r.subtitle, size: 0.022, colour: "#7A808C", weight: .regular,
                                 maxWidth: maxWidth - used - 0.02)
-                sub.position = [x + used + 0.02, 0.0012, baselineZ]
+                sub.position = [x + used + 0.02, surface + 0.0006, baselineZ]
                 regionLayer.addChild(sub)
             }
         }
@@ -257,23 +264,23 @@ final class SceneController {
         guard let id = input.selection, let p = input.layout.placement(for: id) else { return }
         let m = plate(for: p.footprintWidth + 0.025, p.footprintDepth + 0.025, colour: SceneController.selectionHex)
         m.name = "selection"
-        m.position = [Float(p.x), 0.001, Float(p.z)]
+        m.position = [Float(p.x), Float(p.y) + 0.001, Float(p.z)]
         markerLayer.addChild(m)
     }
 
     private func showDropTarget(_ target: Location?, layout: SceneLayout) {
         markerLayer.children.filter { $0.name == "drop" }.forEach { $0.removeFromParent() }
         guard let target else { return }
-        var rect: (x: Double, z: Double, w: Double, d: Double)?
+        var rect: (x: Double, z: Double, w: Double, d: Double, y: Double)?
         if case .inside(let bag) = target, let p = layout.placement(for: bag) {
-            rect = (p.x, p.z, p.footprintWidth + 0.04, p.footprintDepth + 0.04)
+            rect = (p.x, p.z, p.footprintWidth + 0.04, p.footprintDepth + 0.04, p.y)
         } else if let r = layout.regions.first(where: { $0.dropTarget == target }) {
-            rect = (r.centreX, r.centreZ, r.width, r.depth)
+            rect = (r.centreX, r.centreZ, r.width, r.depth, r.isDropZone ? 0 : LayoutEngine.platformHeight)
         }
         guard let rect else { return }
         let m = plate(for: rect.w, rect.d, colour: SceneController.dropHex)
         m.name = "drop"
-        m.position = [Float(rect.x), 0.0009, Float(rect.z)]
+        m.position = [Float(rect.x), Float(rect.y) + 0.0009, Float(rect.z)]
         markerLayer.addChild(m)
     }
 

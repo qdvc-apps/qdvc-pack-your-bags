@@ -128,8 +128,9 @@ journey.
 
 ## 5. Views
 
-1. **Flatlay.** Every object in the trip laid out from above, neatly ("knolling"), grouped by bag,
-   kind or owner. Unpacked objects lie on the floor area.
+1. **Flatlay.** Every object in the trip laid out neatly ("knolling"), grouped by bag, kind or owner.
+   Each cluster stands on a grey platform with its label along the front edge. Level 1 bags stand
+   upright, as when packed; suitcases lie opened up.
 2. **Packed.** The Level 1 bags stand side by side, closed. Clicking a bag opens it and lays out its
    contents as a flatlay. Level 2 bags inside it appear closed, and clicking one opens it in the same
    way. A breadcrumb (Trip › Suitcase › Toiletry pouch) leads back out.
@@ -139,6 +140,9 @@ journey.
 
 Packing is done by dragging an object onto a bag, in the 3D view or in the outline, or with a
 "Move to" menu.
+
+Switch views with the toolbar or the View menu: Flatlay ⌘1, Packed ⌘2, Weigh-in ⌘3, Checklist ⌘4.
+The View menu also has Show Everything (⌘0), Zoom In (⌘=), Zoom Out (⌘−) and Look Straight Down.
 
 ## 6. Weighing workflow
 
@@ -188,4 +192,5 @@ features in section 7 are built.
 
 - Hover labels in 3D (names show in the outline, inspector and checklist instead).
 - An opening animation when a bag is clicked (the view changes with the camera gliding to it).
+- The travel pram is shown unfolded; there's no folded version for when it's in its bag.
 - Importing your own 3D models (decided against in step 1: all models are built in code).

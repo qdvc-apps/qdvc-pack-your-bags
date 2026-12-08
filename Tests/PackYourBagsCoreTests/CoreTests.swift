@@ -335,6 +335,30 @@ final class LayoutTests: XCTestCase {
         XCTAssertTrue(layout.regions.contains { $0.dropTarget == .unpacked })
     }
 
+    func testFlatlayStandsBagsUpAndOpensSuitcases() {
+        var t = Trip()
+        let suitcase = t.add(.suitcase)
+        let weekender = t.add(.weekender)
+        t.add(.shirt, at: .inside(weekender))
+        let layout = LayoutEngine.flatlay(t, grouping: .byBag)
+        let open = layout.placement(for: suitcase)!
+        XCTAssertEqual(open.pose, .open)
+        XCTAssertEqual(open.footprintWidth, 2 * 0.44 + 0.015, accuracy: 1e-9, "Lid beside the base")
+        XCTAssertEqual(open.height, 0.135, accuracy: 1e-9, "Half the depth")
+        XCTAssertEqual(layout.placement(for: weekender)?.pose, .standing)
+        // Everything stands on a cluster's platform, and the labels are on the front edge.
+        XCTAssertTrue(layout.placements.allSatisfy { $0.y == LayoutEngine.platformHeight })
+        XCTAssertTrue(layout.regions.allSatisfy { $0.labelEdge == .front })
+        for r in layout.regions {
+            for p in layout.placements where r.contains(x: p.x, z: p.z) {
+                XCTAssertLessThan(p.z + p.footprintDepth / 2, r.maxZ - 0.05, "Room for the label in front")
+            }
+        }
+        // In the packed view the suitcase is closed and standing; opened, it lies open.
+        XCTAssertEqual(LayoutEngine.packed(t, focus: nil).placement(for: suitcase)?.pose, .standing)
+        XCTAssertEqual(LayoutEngine.packed(t, focus: suitcase).placement(for: suitcase)?.pose, .open)
+    }
+
     func testPackedViewHidesContentsUntilOpened() {
         var t = Trip()
         let bag = t.add(.suitcase)

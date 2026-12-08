@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0
+
+- New 3D models with real silhouettes: a half-moon sling bag with strap, D-rings and zips; briefs;
+  a pair of socks with heels, toes and cuffs; a jacket (and a coat) laid flat with sleeves; an unfolded
+  travel pram with frame, double wheels, seat, hood and basket; also trousers, a folded shirt, a duffel
+  weekender, the backpack, a coiled belt, coiled cables, bottles, glasses and the toilet roll. They're
+  built with a small mesh toolkit (`MeshKit`: extruded outlines, tubes and straps, lathe shapes).
+- Flatlay: Level 1 bags stand upright and suitcases lie opened up; each cluster stands on a grey
+  platform with its label along the front edge, where objects can't hide it.
+- View menu: Flatlay ⌘1, Packed ⌘2, Weigh-in ⌘3, Checklist ⌘4, Show Everything ⌘0, Zoom In ⌘=,
+  Zoom Out ⌘−, Look Straight Down.
+
 ## 0.1.0
 
 - First build of the macOS app (macOS 15 and later): a document-based SwiftUI app with one

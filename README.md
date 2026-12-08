@@ -13,9 +13,11 @@ Part of the [QDVC](https://github.com/qdvc-apps) suite.
 
 ## Features
 
-- **Flatlay:** every object in the trip laid out neatly on a table, grouped by bag, category or owner.
+- **Flatlay:** every object in the trip laid out neatly, in clusters on grey platforms, grouped by bag,
+  category or owner. Bags stand up; suitcases lie open.
 - **Packed:** the bags standing side by side. Click a bag to open it and see its contents laid out;
   click a pouch or folder inside to open that too. A breadcrumb leads back out.
+- **Switch views** from the toolbar or the View menu: Flatlay ⌘1, Packed ⌘2, Weigh-in ⌘3, Checklist ⌘4.
 - **Packing by dragging:** drag things onto a bag, a group or the "Take out" zone, in 3D or in the outline.
 - **Weigh-in board:** a gauge per bag against its allowance, scale readings with history, what went in
   or out since the last weigh-in, and suggestions such as "Move MacBook Pro (1.6 kg) to Day backpack".

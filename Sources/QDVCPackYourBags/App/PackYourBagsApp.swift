@@ -38,5 +38,6 @@ struct PackYourBagsApp: App {
             TripWindow(document: file.$document, fileURL: file.fileURL)
         }
         .defaultSize(width: 1320, height: 820)
+        .commands { ViewCommands() }
     }
 }

@@ -36,21 +36,44 @@ values are stored in files, so never rename them.
 ### 1.3 The 3D view
 
 `LayoutEngine` (core) decides where everything goes, in metres on a table: x to the right, z towards
-the viewer. The **flatlay** groups objects ("knolling", biggest first, bags first) into labelled
-mats. The **packed** view stands the Level 1 bags in a row with what's worn and not packed yet in
-front of them. With a bag open, it shows the bag on the left and its direct contents on a mat, with
-organisers closed and drop zones for "Take out" and "Move to <parent>".
+the viewer. The **flatlay** groups objects ("knolling", biggest first, bags first) into clusters. Each
+cluster stands on a grey platform (`platformHeight`, so placements carry a `y`), with its label along
+the front edge, nearest the viewer, where nothing can hide it. Level 1 bags stand upright as in the
+packed view, except suitcases, which lie open (`RestPose.open`: lid beside the base, so the footprint
+is twice the width and the height is half the depth). The **packed** view stands the Level 1 bags in a
+row (suitcases closed), with what's worn and what's not packed yet in front of them. With a bag open,
+it shows the bag on the left (a suitcase open) and its direct contents on a platform, with organisers
+closed and drop zones for "Take out" and "Move to <parent>".
 
 `SceneController` turns a layout into RealityKit entities. It keeps one entity per object (named
 `obj:<uuid>`) and moves it with an animation when the layout changes. It rebuilds an entity only when
-its look changes (kind, options, stack size, AirTag badge). The mats and labels (`generateText`, laid
-flat) are rebuilt when the regions change. The camera is a `PerspectiveCamera` entity, framed from the
-layout's bounds, the view's aspect ratio and the pitch (about 53° angled, 82° straight down), plus the
-user's zoom and pan.
+its look changes (kind, options, stack size, pose, AirTag badge). The platforms and labels
+(`generateText`, laid flat) are rebuilt when the regions change. The camera is a `PerspectiveCamera`
+entity, framed from the layout's bounds, the view's aspect ratio and the pitch (about 53° angled, 82°
+straight down), plus the user's zoom and pan.
 
-`ModelFactory` builds every model in code from rounded boxes, cylinders and spheres, in centimetres,
-resting on y = 0. Items lie flat; Level 1 bags stand with their front towards +z. In a flatlay, Level 1
-bags are turned onto their back (−90° about x) and shifted so their footprint is centred.
+### 1.4 The models
+
+`ModelFactory` builds every model in code, in centimetres, resting on y = 0, in its resting pose:
+items lie flat, Level 1 bags stand with their front towards +z, and the travel pram stands unfolded,
+facing +x. The open suitcase is a separate model (`openSuitcase`), chosen by pose.
+
+Simple parts are RealityKit primitives (rounded boxes, cylinders, spheres). Shapes that need a
+silhouette use `MeshKit`, which builds meshes with `MeshDescriptor`:
+
+- `extrude`: a 2D outline (rounded by Chaikin corner cutting) made into a slab with quarter-round
+  edges, in one of three planes. Garments are outlines in x–z (underwear, socks, trousers, shirt,
+  jacket and coat). The sling bag, backpack and pram hood are outlines seen from the front (x–y), and
+  the weekender is its end profile (z–y) extruded along its length.
+- `tube` and `strap`: round tubes and flat straps along Catmull–Rom curves (pram frame, handles,
+  shoulder straps, zips, cables, the coiled belt).
+- `lathe`: profiles turned about an axis (bottles, the toilet roll). `ring` is a torus (wheels,
+  D-rings, glasses rims).
+
+These meshes use a `PhysicallyBasedMaterial` with `faceCulling = .none` (`Builder.soft`), and
+`MeshKit` sets normals explicitly, so a triangle wound the wrong way still shows. When changing a
+model, keep its catalogue size (`ObjectKind` in the core) in step: the layout uses it for the
+footprint.
 
 Input uses SwiftUI's entity-targeted gestures (`targetedToAnyEntity()`), so every object and the floor have an `InputTargetComponent` and collision shapes. A drag on an object
 moves it across the table (`unproject(_:from:to:ontoPlane:)` with the plane y = 0), highlights the drop
@@ -60,10 +83,9 @@ pans. A pinch zooms.
 This file and `ModelFactory.swift` don't import SwiftUI, because SwiftUI's `Material` would clash with
 RealityKit's.
 
-### 1.4 First things to check on a Mac
+### 1.5 First things to check on a Mac
 
-This build was written without a Mac or a compiler; nothing below has been seen running. If something
-is off, check these first:
+The app was written without a Mac or a compiler. If something is off in 3D, check these first:
 
 1. **The camera.** RealityView's virtual camera should render from the `PerspectiveCamera` entity
    (Apple's documentation: "You can add a perspective camera anywhere in your scene to control the
@@ -72,7 +94,8 @@ is off, check these first:
    ancestor. `generateCollisionShapes(recursive:)` runs after each model is built.
 3. **Text labels** lie flat by turning −90° about x. If they read upside down or mirrored, flip the
    angle in `SceneController.label`.
-4. **Lying bags** (flatlay): the transform in `SceneController.transform(for:)`.
+4. **Custom meshes** (`MeshKit`): if a shape looks inside out or too dark, check the normals in
+   `extrude`, `tube` or `lathe`.
 
 ## 2. App icon
 

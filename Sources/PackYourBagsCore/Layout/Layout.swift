@@ -6,8 +6,8 @@ public enum RestPose: String, Sendable {
     case flat
     /// Level 1 bags standing upright.
     case standing
-    /// Level 1 bags lying on their back, front facing up (in flatlays).
-    case lyingOnBack
+    /// Suitcases lying opened up like a book, lid beside the base (in flatlays, and when opened).
+    case open
 }
 
 /// Where one object goes. Coordinates are metres on the table: x to the right,
@@ -16,6 +16,8 @@ public struct Placement: Equatable, Sendable {
     public var objectID: UUID
     public var x: Double
     public var z: Double
+    /// Height of the surface it rests on: the table, or a cluster's platform.
+    public var y: Double = 0
     public var pose: RestPose
     public var footprintWidth: Double
     public var footprintDepth: Double
@@ -39,8 +41,9 @@ public struct LayoutRegion: Equatable, Sendable, Identifiable {
     public var depth: Double
     /// Where an object dropped here goes, if anywhere.
     public var dropTarget: Location?
+    /// Labels go on the edge nearest the viewer, so the objects never hide them.
     public var labelEdge: LabelEdge
-    /// Drawn as a dashed "drop here" zone rather than a mat.
+    /// Drawn as a flat "drop here" zone rather than a raised grey platform.
     public var isDropZone: Bool
 
     public var maxX: Double { minX + width }
@@ -85,8 +88,11 @@ public enum FlatlayGrouping: String, CaseIterable, Sendable {
 public enum LayoutEngine {
     static let gap = 0.03
     static let padding = 0.05
-    static let header = 0.07
+    /// Room for the label, along the front edge of a cluster.
+    static let footer = 0.07
     static let groupGap = 0.12
+    /// How high a cluster's platform is; everything on it is raised by this much.
+    public static let platformHeight = 0.014
 
     /// Footprint and height in metres for an object in a pose.
     public static func posedSize(_ o: PackObject, _ pose: RestPose) -> (width: Double, depth: Double, height: Double) {
@@ -96,13 +102,15 @@ public enum LayoutEngine {
         switch pose {
         case .flat: return (w, dp, h * stack)
         case .standing: return (w, dp, h)
-        case .lyingOnBack: return (w, h, dp)
+        case .open: return (2 * w + 0.015, h, dp / 2)
         }
     }
 
-    static func restingPose(_ o: PackObject, standingBags: Bool) -> RestPose {
-        if o.level == .bag1 { return standingBags ? .standing : .lyingOnBack }
-        return .flat
+    /// Level 1 bags stand, as they would when packed, except suitcases, which lie open
+    /// unless `closed` (the packed view's row of bags).
+    static func restingPose(_ o: PackObject, closed: Bool = false) -> RestPose {
+        guard o.level == .bag1 else { return .flat }
+        return o.kind == .suitcase && !closed ? .open : .standing
     }
 
     // MARK: Packing rectangles into rows
@@ -158,13 +166,14 @@ public enum LayoutEngine {
         let packed = shelfPack(sizes.map { (w: $0.width, d: $0.depth) }, maxRowWidth: maxRow, gap: gap)
         let titleWidth = Double(max(g.title.count, g.subtitle.count / 2)) * 0.021 + 0.05
         let width = max(packed.width + 2 * padding, titleWidth, 0.35)
-        let depth = max(packed.depth, 0.12) + 2 * padding + header
+        let depth = max(packed.depth, 0.12) + 2 * padding + footer
         var out: [Placement] = []
         for (i, m) in sorted.enumerated() {
             let s = sizes[i]
             let o = packed.origins[i] ?? (0, 0)
-            out.append(Placement(objectID: m.0.id, x: padding + o.x + s.width / 2, z: header + padding + o.z + s.depth / 2,
-                                 pose: m.1, footprintWidth: s.width, footprintDepth: s.depth, height: s.height))
+            out.append(Placement(objectID: m.0.id, x: padding + o.x + s.width / 2, z: padding + o.z + s.depth / 2,
+                                 y: platformHeight, pose: m.1, footprintWidth: s.width, footprintDepth: s.depth,
+                                 height: s.height))
         }
         return (out, width, depth)
     }
@@ -190,7 +199,7 @@ public enum LayoutEngine {
             let gx = originX + o.x, gz = originZ + o.z
             layout.regions.append(LayoutRegion(id: g.id, title: g.title, subtitle: g.subtitle, minX: gx, minZ: gz,
                                                width: laid[i].width, depth: laid[i].depth, dropTarget: g.dropTarget,
-                                               labelEdge: .back, isDropZone: false))
+                                               labelEdge: .front, isDropZone: false))
             for var p in laid[i].placements {
                 p.x += gx
                 p.z += gz
@@ -226,7 +235,7 @@ public enum LayoutEngine {
     public static func flatlay(_ trip: Trip, grouping: FlatlayGrouping) -> SceneLayout {
         var layout = SceneLayout(placements: [], regions: [], minX: 0, minZ: 0, maxX: 0, maxZ: 0, maxHeight: 0)
         func members(_ list: [PackObject]) -> [(PackObject, RestPose)] {
-            list.map { ($0, restingPose($0, standingBags: false)) }
+            list.map { ($0, restingPose($0)) }
         }
         var groups: [Group] = []
         switch grouping {
@@ -287,8 +296,9 @@ public enum LayoutEngine {
         var deepest = 0.0
         for bag in trip.rootBags {
             let s = posedSize(bag, .standing)
-            layout.placements.append(Placement(objectID: bag.id, x: x + s.width / 2, z: 0, pose: .standing,
-                                               footprintWidth: s.width, footprintDepth: s.depth, height: s.height))
+            layout.placements.append(Placement(objectID: bag.id, x: x + s.width / 2, z: 0, y: platformHeight,
+                                               pose: .standing, footprintWidth: s.width, footprintDepth: s.depth,
+                                               height: s.height))
             let w = max(s.width + 0.08, 0.3)
             layout.regions.append(LayoutRegion(id: "bag-\(bag.id)", title: bag.displayName,
                                                subtitle: weightSubtitle(trip, bag.id),
@@ -332,10 +342,10 @@ public enum LayoutEngine {
 
     static func packedInside(_ trip: Trip, _ container: PackObject) -> SceneLayout {
         var layout = SceneLayout(placements: [], regions: [], minX: 0, minZ: 0, maxX: 0, maxZ: 0, maxHeight: 0)
-        // The container itself, on the left.
-        let pose: RestPose = container.level == .bag1 ? .standing : .flat
+        // The container itself, on the left (a suitcase lies open).
+        let pose = restingPose(container)
         let cs = posedSize(container, pose)
-        let contents = trip.children(of: container.id).map { ($0, $0.level == .bag1 ? RestPose.lyingOnBack : .flat) }
+        let contents = trip.children(of: container.id).map { ($0, restingPose($0)) }
         let group = Group(id: "inside-\(container.id)", title: "Inside \(container.displayName)",
                           subtitle: container.isBag ? weightSubtitle(trip, container.id) : "",
                           members: contents, dropTarget: .inside(container.id))
