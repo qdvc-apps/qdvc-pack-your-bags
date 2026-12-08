@@ -14,6 +14,9 @@ struct TripSceneView: View {
     let flyRequest: Int
     let flyTarget: UUID?
     let viewKey: String
+    /// The layout most likely to be shown next, worked out only when needed, so its labels can be
+    /// built ahead of the switch.
+    let upcoming: () -> SceneLayout
     var onTap: (UUID?) -> Void
     var onDrop: (UUID, DropDestination?) -> Void
     var onZoom: (Double) -> Void
@@ -44,6 +47,7 @@ struct TripSceneView: View {
                 }
             } update: { _ in
                 controller.update(input)
+                controller.prepare(trip: trip, viewKey: viewKey, upcoming: upcoming)
             }
             .gesture(dragGesture)
             .simultaneousGesture(tapGesture)
@@ -100,6 +104,7 @@ struct SceneScreen: View {
                 trip: trip, layout: layout, selection: ui.selection, angled: ui.angled, zoom: ui.zoom,
                 fitRequest: ui.fitRequest, flyRequest: ui.flyRequest, flyTarget: ui.flyTarget,
                 viewKey: "\(ui.mode.rawValue)-\(ui.focus?.uuidString ?? "all")-\(ui.grouping.rawValue)",
+                upcoming: { upcomingLayout },
                 onTap: handleTap, onDrop: handleDrop, onZoom: { ui.zoom = $0 })
             if trip.objects.isEmpty {
                 EmptyTripView(trip: $trip, ui: ui)
@@ -135,6 +140,11 @@ struct SceneScreen: View {
 
     private var currentLayout: SceneLayout {
         ui.mode == .flatlay ? LayoutEngine.flatlay(trip, grouping: ui.grouping) : LayoutEngine.packed(trip, focus: ui.focus)
+    }
+
+    /// The other of Flatlay and Packed (all bags), the view most likely to come next.
+    private var upcomingLayout: SceneLayout {
+        ui.mode == .flatlay ? LayoutEngine.packed(trip, focus: nil) : LayoutEngine.flatlay(trip, grouping: ui.grouping)
     }
 
     private var hint: String {

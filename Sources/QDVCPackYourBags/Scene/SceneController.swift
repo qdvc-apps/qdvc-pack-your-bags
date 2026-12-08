@@ -1,4 +1,5 @@
 import AppKit
+import os
 import PackYourBagsCore
 import RealityKit
 
@@ -39,6 +40,12 @@ extension TableTheme.Palette {
 /// Owns the RealityKit entities. Entities are kept per object and animated when the layout
 /// changes: between views, things fly into and out of their bags, and suitcases close and
 /// stand up (or lie down and open). Entities are rebuilt only when an object's look changes.
+///
+/// Building models and label meshes is slow, and it happens on the main thread, so a view change
+/// that builds many of them stalls the first frames of its animation. So models that leave the
+/// table are parked and reused, the models and labels the next view needs are built ahead in idle
+/// frames, and the animations' clock never advances more than `maxStep` in one frame, so a stall
+/// pauses them rather than skipping part of them.
 @MainActor
 final class SceneController {
     // Lazy: SwiftUI evaluates `@State` initial values on every view update, so creating a
@@ -51,8 +58,22 @@ final class SceneController {
     private var objectEntities: [UUID: Entity] = [:]
     private var objectKeys: [UUID: String] = [:]
     private var objectPoses: [UUID: RestPose] = [:]
-    /// Where things go into and come out of a container, in its own coordinates.
+    /// Where things go into and come out of a container, in its own coordinates (for the model shown).
     private var mouths: [UUID: SIMD3<Float>] = [:]
+    /// The model key each entity was built for, by entity, so it can be parked and found again.
+    private var builtKeys: [ObjectIdentifier: String] = [:]
+    /// Models not on the table, kept for reuse: by object, then model key.
+    private var parked: [UUID: [String: Entity]] = [:]
+    /// Models to build ahead, a few per idle frame.
+    private var warmQueue: [(id: UUID, pose: RestPose)] = []
+    /// Label meshes, by text, size and weight: `generateText` is slow.
+    private var labelMeshCache: [String: MeshResource] = [:]
+    /// Regions of the view most likely to be shown next, whose labels are built ahead.
+    private var labelQueue: [LayoutRegion] = []
+    private var preparedKey: String?
+    private var preparedTrip: Trip?
+    private var cameraTween: Tween?
+    private var stats: TransitionStats?
     private var last: SceneInput?
     private var pan = SIMD2<Float>(0, 0)
     private var flyZoom: Float = 1
@@ -73,6 +94,26 @@ final class SceneController {
     }
 
     private var drag: DragState?
+
+    /// The most the animations' clock advances in one frame (a 20 fps frame). After a stall the
+    /// animations carry on from where they were instead of jumping ahead.
+    private static let maxStep = 1.0 / 20
+    /// Time spent building ahead in an idle frame.
+    private static let warmBudget = 0.004
+
+    private static let signposter = OSSignposter(subsystem: "qdvc.packyourbags.mac", category: "Scene")
+    private static let log = Logger(subsystem: "qdvc.packyourbags.mac", category: "Scene")
+    /// `defaults write qdvc.packyourbags.mac LogSceneTransitions -bool YES` logs each view change's
+    /// frame times, to see whether it was smooth.
+    private static let logsTransitions = UserDefaults.standard.bool(forKey: "LogSceneTransitions")
+
+    private struct TransitionStats {
+        var setUp: Double
+        var frames = 0
+        var total = 0.0
+        var longest = 0.0
+        var slow = 0
+    }
 
     func setUpIfNeeded() {
         guard !isSetUp else { return }
@@ -112,6 +153,9 @@ final class SceneController {
 
     func update(_ input: SceneInput) {
         guard input != last else { return }
+        let started = ProcessInfo.processInfo.systemUptime
+        let signpost = Self.signposter.beginInterval("Scene update")
+        defer { Self.signposter.endInterval("Scene update", signpost) }
         let previous = last
         last = input
 
@@ -158,6 +202,18 @@ final class SceneController {
             }
             frameCamera(input, duration: duration)
         }
+        if Self.logsTransitions, previous != nil, !sameView {
+            stats = TransitionStats(setUp: ProcessInfo.processInfo.systemUptime - started)
+        }
+    }
+
+    /// Builds ahead the labels of the view most likely to come next (`upcoming`, worked out only
+    /// when the trip or the view has changed).
+    func prepare(trip: Trip, viewKey: String, upcoming: () -> SceneLayout) {
+        guard viewKey != preparedKey || trip != preparedTrip else { return }
+        preparedKey = viewKey
+        preparedTrip = trip
+        labelQueue = upcoming().regions
     }
 
     private func boundsKey(_ l: SceneLayout) -> [Int] {
@@ -168,8 +224,14 @@ final class SceneController {
         [Float(l.minX + l.maxX) / 2, Float(l.minZ + l.maxZ) / 2]
     }
 
+    /// Identifies a model's look: when it changes, the model is rebuilt.
     private func modelKey(_ o: PackObject, pose: RestPose, airTag: Bool) -> String {
-        "\(o.kind.rawValue)|\(o.options)|\(o.level == .item ? min(max(o.quantity, 1), 5) : 1)|\(pose.rawValue)|\(airTag)"
+        modelKeyBase(o, airTag: airTag) + pose.rawValue
+    }
+
+    /// The part of `modelKey` that doesn't depend on the pose (describing the options is the slow part).
+    private func modelKeyBase(_ o: PackObject, airTag: Bool) -> String {
+        "\(o.kind.rawValue)|\(o.options)|\(o.level == .item ? min(max(o.quantity, 1), 5) : 1)|\(airTag)|"
     }
 
     private func sameTransform(_ e: Entity, _ t: Transform) -> Bool {
@@ -191,7 +253,7 @@ final class SceneController {
         for p in input.layout.placements {
             guard let o = input.trip.object(p.objectID) else { continue }
             seen.insert(o.id)
-            let airTag = o.level == .bag1 && input.trip.bagContainsAirTag(o.id)
+            let airTag = Self.hasAirTag(o, in: input.trip)
             let key = modelKey(o, pose: p.pose, airTag: airTag)
             let target = transform(for: p)
             let oldPose = objectPoses[o.id]
@@ -208,19 +270,19 @@ final class SceneController {
                     opening.insert(o.id)
                     objectKeys[o.id] = key
                 } else {
-                    let n = makeEntity(o, pose: p.pose, airTag: airTag)
+                    let n = takeEntity(o, pose: p.pose, airTag: airTag)
                     n.transform = animate ? e.transform : target
                     world.addChild(n)
-                    e.removeFromParent()
-                    objectEntities[o.id] = n
+                    park(e, for: o.id)
+                    show(n, for: o, pose: p.pose)
                     objectKeys[o.id] = key
                     if animate && !sameTransform(n, target) { glide(n, to: target, travel: viewChange) }
                 }
             } else {
-                let n = makeEntity(o, pose: p.pose, airTag: airTag)
+                let n = takeEntity(o, pose: p.pose, airTag: airTag)
                 n.transform = target
                 world.addChild(n)
-                objectEntities[o.id] = n
+                show(n, for: o, pose: p.pose)
                 objectKeys[o.id] = key
                 if animate { arriving.append((o.id, n, target)) }
             }
@@ -234,8 +296,12 @@ final class SceneController {
             objectPoses[id] = nil
             mouths[id] = nil
         }
+        defer {
+            pruneParked(input.trip)
+            queueWarmUp(input.trip)
+        }
         guard animate else {
-            leaving.forEach { $0.entity.removeFromParent() }
+            for (id, e) in leaving { park(e, for: id) }
             return
         }
 
@@ -246,21 +312,21 @@ final class SceneController {
                let container = objectEntities[into] {
                 let n = intoCount[into, default: 0]
                 intoCount[into] = n + 1
-                flyIn(e, into: container, mouth: mouths[into] ?? .zero, delay: min(0.3, Double(n) * 0.03)) {
-                    e.removeFromParent()
+                flyIn(e, into: container, mouth: mouths[into] ?? .zero, delay: min(0.3, Double(n) * 0.03)) { [weak self] in
+                    self?.park(e, for: id)
                 }
             } else {
-                shrinkAway(e)
+                shrinkAway(e) { [weak self] in self?.park(e, for: id) }
             }
         }
         for id in closing {
             guard let o = input.trip.object(id), let p = input.layout.placement(for: id) else { continue }
             closeSuitcase(o, to: transform(for: p), waitForContents: intoCount[id] != nil,
-                          airTag: o.level == .bag1 && input.trip.bagContainsAirTag(id))
+                          airTag: Self.hasAirTag(o, in: input.trip))
         }
         for id in opening {
             guard let o = input.trip.object(id), let p = input.layout.placement(for: id) else { continue }
-            openSuitcase(o, to: transform(for: p), airTag: o.level == .bag1 && input.trip.bagContainsAirTag(id))
+            openSuitcase(o, to: transform(for: p), airTag: Self.hasAirTag(o, in: input.trip))
         }
 
         // Things coming out of a bag that was on the table, once it's open.
@@ -289,9 +355,109 @@ final class SceneController {
         return nil
     }
 
+    // MARK: Models: built, parked and reused
+
+    /// Level 1 bags with an AirTag inside carry a badge.
+    private static func hasAirTag(_ o: PackObject, in trip: Trip) -> Bool {
+        o.level == .bag1 && trip.bagContainsAirTag(o.id)
+    }
+
+    /// The poses an object can be shown in, in any view.
+    private static func poses(of o: PackObject) -> [RestPose] {
+        guard o.level == .bag1 else { return [.flat] }
+        return o.kind == .suitcase ? [.standing, .open] : [.standing]
+    }
+
+    /// Where things go into and come out of an object's model in a pose, in its own coordinates.
+    private static func mouth(of o: PackObject, pose: RestPose) -> SIMD3<Float> {
+        let size = LayoutEngine.posedSize(o, pose)
+        if pose == .open {
+            // The middle of the base half.
+            return [-(Float(o.dimensions.width) / 200 + 0.0075), Float(size.height), 0]
+        }
+        return [0, Float(size.height) * (o.level == .bag1 ? 0.85 : 1), 0]
+    }
+
+    /// Makes `e` the model shown for an object.
+    private func show(_ e: Entity, for o: PackObject, pose: RestPose) {
+        objectEntities[o.id] = e
+        mouths[o.id] = Self.mouth(of: o, pose: pose)
+    }
+
+    /// A parked model for an object in a pose, or a new one.
+    private func takeEntity(_ o: PackObject, pose: RestPose, airTag: Bool) -> Entity {
+        let key = modelKey(o, pose: pose, airTag: airTag)
+        if let e = parked[o.id]?.removeValue(forKey: key) {
+            e.transform = Transform()
+            if pose == .open { Self.setLid(e, angle: 0) }
+            return e
+        }
+        return makeEntity(o, pose: pose, airTag: airTag)
+    }
+
+    /// Takes a model off the table and keeps it for later.
+    private func park(_ e: Entity, for id: UUID) {
+        e.removeFromParent()
+        guard let key = builtKeys[ObjectIdentifier(e)] else { return }
+        if let old = parked[id]?[key], old !== e { builtKeys[ObjectIdentifier(old)] = nil }
+        parked[id, default: [:]][key] = e
+    }
+
+    /// Lets go of parked models for objects that are gone or now look different.
+    private func pruneParked(_ trip: Trip) {
+        for (id, models) in parked {
+            guard let o = trip.object(id) else {
+                for e in models.values { builtKeys[ObjectIdentifier(e)] = nil }
+                parked[id] = nil
+                continue
+            }
+            let base = modelKeyBase(o, airTag: Self.hasAirTag(o, in: trip))
+            let current = Set(Self.poses(of: o).map { base + $0.rawValue })
+            for (key, e) in models where !current.contains(key) {
+                builtKeys[ObjectIdentifier(e)] = nil
+                parked[id]?[key] = nil
+            }
+        }
+    }
+
+    /// Lists the models that aren't built yet in every pose they could be shown in.
+    private func queueWarmUp(_ trip: Trip) {
+        warmQueue = []
+        for o in trip.objects {
+            let base = modelKeyBase(o, airTag: Self.hasAirTag(o, in: trip))
+            for pose in Self.poses(of: o) {
+                let key = base + pose.rawValue
+                if let e = objectEntities[o.id], builtKeys[ObjectIdentifier(e)] == key { continue }
+                if parked[o.id]?[key] != nil { continue }
+                warmQueue.append((o.id, pose))
+            }
+        }
+    }
+
+    /// Builds models and labels ahead, for a few milliseconds.
+    private func warmUp() {
+        guard !warmQueue.isEmpty || !labelQueue.isEmpty, let trip = last?.trip else { return }
+        let start = ProcessInfo.processInfo.systemUptime
+        while ProcessInfo.processInfo.systemUptime - start < Self.warmBudget {
+            if let next = warmQueue.popLast() {
+                guard let o = trip.object(next.id) else { continue }
+                let airTag = Self.hasAirTag(o, in: trip)
+                let key = modelKey(o, pose: next.pose, airTag: airTag)
+                if parked[o.id]?[key] != nil { continue }
+                if let e = objectEntities[o.id], builtKeys[ObjectIdentifier(e)] == key { continue }
+                park(makeEntity(o, pose: next.pose, airTag: airTag), for: o.id)
+            } else if let r = labelQueue.popLast() {
+                _ = labelMeshes(for: r)
+            } else {
+                break
+            }
+        }
+    }
+
     private func makeEntity(_ o: PackObject, pose: RestPose, airTag: Bool) -> Entity {
         let e = Entity()
         e.name = "obj:" + o.id.uuidString
+        builtKeys[ObjectIdentifier(e)] = modelKey(o, pose: pose, airTag: airTag)
         let unit = ModelFactory.model(for: o, pose: pose)
         let count = o.level == .item ? min(max(o.quantity, 1), 5) : 1
         let step = Float(max(o.dimensions.height, 0.2)) / 100
@@ -303,12 +469,6 @@ final class SceneController {
             e.addChild(copy)
         }
         let size = LayoutEngine.posedSize(o, pose)
-        if pose == .open {
-            // The middle of the base half.
-            mouths[o.id] = [-(Float(o.dimensions.width) / 200 + 0.0075), Float(size.height), 0]
-        } else {
-            mouths[o.id] = [0, Float(size.height) * (o.level == .bag1 ? 0.85 : 1), 0]
-        }
         if airTag {
             let top = Float(size.height)
             let badge = ModelEntity(mesh: .generateCylinder(height: 0.008, radius: 0.022),
@@ -360,8 +520,15 @@ final class SceneController {
     }
 
     /// Called every frame with the time since the last one.
-    func tick(_ dt: Double) {
+    func tick(_ frameTime: Double) {
+        let dt = min(frameTime, Self.maxStep)
         clock += dt
+        if let c = cameraTween {
+            c.elapsed += dt
+            let u = min(1, c.elapsed / c.duration)
+            c.step(u)
+            if u >= 1 { cameraTween = nil }
+        }
         if !tweens.isEmpty {
             var done: [Tween] = []
             for t in tweens {
@@ -386,6 +553,24 @@ final class SceneController {
             }
         }
         bobPin()
+        if var s = stats {
+            s.frames += 1
+            s.total += frameTime
+            s.longest = max(s.longest, frameTime)
+            if frameTime > 1.0 / 45 { s.slow += 1 }
+            stats = s
+            if tweens.isEmpty && cameraTween == nil {
+                stats = nil
+                let setUp: Double = s.setUp * 1000, mean: Double = s.total / Double(max(s.frames, 1)) * 1000
+                let longest: Double = s.longest * 1000, frames = s.frames, slow = s.slow
+                Self.log.notice("""
+                    View change: \(setUp, format: .fixed(precision: 1)) ms to set up, \(frames) frames, \
+                    mean \(mean, format: .fixed(precision: 1)) ms, longest \(longest, format: .fixed(precision: 1)) ms, \
+                    \(slow) slower than 45 fps
+                    """)
+            }
+        }
+        if tweens.isEmpty && cameraTween == nil && drag == nil { warmUp() }
     }
 
     /// Jumps every running animation to its end (or stops a glide where it is), before a new
@@ -477,12 +662,12 @@ final class SceneController {
         }))
     }
 
-    private func shrinkAway(_ e: Entity) {
+    private func shrinkAway(_ e: Entity, then done: @escaping () -> Void) {
         let a = e.transform
         run(Tween(delay: 0, duration: 0.3, step: { u in
             let k = Self.ease(u)
             e.transform = Transform(scale: a.scale * max(0.001, 1 - k), rotation: a.rotation, translation: a.translation)
-        }, onEnd: { e.removeFromParent() }))
+        }, onEnd: done))
     }
 
     // MARK: Suitcases closing and opening
@@ -507,6 +692,8 @@ final class SceneController {
     /// Lid over, then up onto its wheels; the standing model replaces the open one at the end.
     private func closeSuitcase(_ o: PackObject, to target: Transform, waitForContents: Bool, airTag: Bool) {
         guard let rig = objectEntities[o.id] else { return }
+        // Ready now (usually parked), so nothing is built while it moves.
+        let standing = takeEntity(o, pose: .standing, airTag: airTag)
         let a = rig.transform
         let b = closedRigTransform(o, standing: target)
         let lidStart = waitForContents ? 0.5 : 0.05
@@ -521,25 +708,28 @@ final class SceneController {
             rig.transform = Transform(scale: [1, 1, 1], rotation: simd_slerp(a.rotation, b.rotation, k),
                                       translation: Self.mix(a.translation, b.translation, k) + [0, up, 0])
         }, onEnd: { [weak self] in
-            guard let self, self.objectEntities[o.id] === rig else { return }
-            let standing = self.makeEntity(o, pose: .standing, airTag: airTag)
+            guard let self else { return }
+            guard self.objectEntities[o.id] === rig else {
+                self.park(standing, for: o.id)
+                return
+            }
             standing.transform = target
             self.world.addChild(standing)
-            rig.removeFromParent()
-            self.objectEntities[o.id] = standing
+            self.park(rig, for: o.id)
+            self.show(standing, for: o, pose: .standing)
         }))
     }
 
     /// Swaps the standing model for the open one (closed, standing), lays it down and opens the lid.
     private func openSuitcase(_ o: PackObject, to target: Transform, airTag: Bool) {
         guard let standing = objectEntities[o.id] else { return }
-        let rig = makeEntity(o, pose: .open, airTag: airTag)
+        let rig = takeEntity(o, pose: .open, airTag: airTag)
         let a = closedRigTransform(o, standing: standing.transform)
         rig.transform = a
         Self.setLid(rig, angle: .pi)
         world.addChild(rig)
-        standing.removeFromParent()
-        objectEntities[o.id] = rig
+        park(standing, for: o.id)
+        show(rig, for: o, pose: .open)
         let hop = Self.hopHeight(a.translation, target.translation) * 0.5
         run(Tween(delay: 0, duration: 0.95, step: { u in
             let time = u * 0.95
@@ -583,7 +773,6 @@ final class SceneController {
             }
 
             let size = Float(LayoutEngine.titleSize(level: r.level))
-            let subSize = Float(LayoutEngine.subtitleSize(level: r.level))
             let x = Float(r.minX) + size * 0.7
             let baselineZ: Float
             if r.labelEdge == .back || r.isDropZone {
@@ -592,19 +781,27 @@ final class SceneController {
                 baselineZ = Float(r.maxZ) - Float(LayoutEngine.footer(level: r.level)) * 0.36
             }
             let y = Float(r.surfaceY) + 0.0006
-            let maxWidth = Float(r.width) - size * 1.4
-            let title = label(r.title, size: size, colour: palette.label, weight: r.level <= 0 ? .bold : .semibold,
-                              maxWidth: maxWidth)
+            let meshes = labelMeshes(for: r)
+            let title = label(meshes.title, colour: palette.label)
             title.position = [x, y, baselineZ]
             regionLayer.addChild(title)
-            let used = title.model?.mesh.bounds.extents.x ?? 0
-            if !r.subtitle.isEmpty && used + subSize * 4 < maxWidth {
-                let sub = label(r.subtitle, size: subSize, colour: palette.subtitle, weight: .regular,
-                                maxWidth: maxWidth - used - size * 0.6)
-                sub.position = [x + used + size * 0.6, y, baselineZ]
+            if let subtitle = meshes.subtitle {
+                let sub = label(subtitle, colour: palette.subtitle)
+                sub.position = [x + meshes.title.bounds.extents.x + size * 0.6, y, baselineZ]
                 regionLayer.addChild(sub)
             }
         }
+    }
+
+    /// A region's title, and its subtitle if there's room for it beside the title.
+    private func labelMeshes(for r: LayoutRegion) -> (title: MeshResource, subtitle: MeshResource?) {
+        let size = Float(LayoutEngine.titleSize(level: r.level))
+        let subSize = Float(LayoutEngine.subtitleSize(level: r.level))
+        let maxWidth = Float(r.width) - size * 1.4
+        let title = labelMesh(r.title, size: size, weight: r.level <= 0 ? .bold : .semibold, maxWidth: maxWidth)
+        let used = title.bounds.extents.x
+        guard !r.subtitle.isEmpty && used + subSize * 4 < maxWidth else { return (title, nil) }
+        return (title, labelMesh(r.subtitle, size: subSize, weight: .regular, maxWidth: maxWidth - used - size * 0.6))
     }
 
     /// Bags' and named clusters' platforms are selectable: "bag-<id>" and "cluster-<id>".
@@ -615,13 +812,21 @@ final class SceneController {
         return nil
     }
 
-    private func label(_ text: String, size: Float, colour: String, weight: NSFont.Weight, maxWidth: Float) -> ModelEntity {
+    private func labelMesh(_ text: String, size: Float, weight: NSFont.Weight, maxWidth: Float) -> MeshResource {
         // Roughly 0.55 em per character; trim long names rather than spill off the mat.
         let fits = max(3, Int(maxWidth / (size * 0.56)))
         let shown = text.count > fits ? String(text.prefix(fits - 1)) + "…" : text
+        let key = "\(shown)|\(size)|\(weight.rawValue)"
+        if let mesh = labelMeshCache[key] { return mesh }
+        if labelMeshCache.count > 500 { labelMeshCache.removeAll() }
         let mesh = MeshResource.generateText(shown, extrusionDepth: 0.0004,
                                              font: .systemFont(ofSize: CGFloat(size), weight: weight),
                                              containerFrame: .zero, alignment: .left, lineBreakMode: .byTruncatingTail)
+        labelMeshCache[key] = mesh
+        return mesh
+    }
+
+    private func label(_ mesh: MeshResource, colour: String) -> ModelEntity {
         let e = ModelEntity(mesh: mesh, materials: [Builder.material(colour, roughness: 1)])
         // Text is laid out in the x–y plane; lay it flat on the table, reading towards the viewer.
         e.orientation = simd_quatf(angle: -.pi / 2, axis: [1, 0, 0])
@@ -727,10 +932,20 @@ final class SceneController {
         let eye: SIMD3<Float> = target + SIMD3<Float>(0, sin(pitch), cos(pitch)) * dist
         let probe = Entity()
         probe.look(at: target, from: eye, relativeTo: nil)
+        // On the same clock as the objects' animations (not RealityKit's `move(to:)`), so they
+        // stay in step, and pause together after a stall.
+        let to = probe.transform
         if duration > 0 {
-            camera.move(to: probe.transform, relativeTo: nil, duration: duration, timingFunction: .easeInOut)
+            let from = camera.transform
+            let cam = camera
+            cameraTween = Tween(delay: 0, duration: duration, step: { u in
+                let k = Self.ease(u)
+                cam.transform = Transform(scale: [1, 1, 1], rotation: simd_slerp(from.rotation, to.rotation, k),
+                                          translation: Self.mix(from.translation, to.translation, k))
+            })
         } else {
-            camera.transform = probe.transform
+            cameraTween = nil
+            camera.transform = to
         }
     }
 

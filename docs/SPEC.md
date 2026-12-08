@@ -175,9 +175,12 @@ journey.
    - inside a cluster, each bag with things in it (a pouch, a folder, a bag inside a bag) is a
      **sub-cluster** with its contents, and so is each **named cluster**: a group of things in one place
      that the person names ("Night things"), made from the outline's context menu or the inspector;
-   - tall things go to the back, and rows are spaced so that nothing tall hides a label behind it.
+   - tall things go to the back within a cluster, and rows are spaced so that nothing tall hides a
+     label behind it. The mats and the clusters on the table stay in trip order, so they don't swap
+     places when their contents change.
    Labels are bigger than before: 6.4 cm on the mats, 4.5 cm on clusters, 3.1 cm on sub-clusters.
-2. **Packed.** The Level 1 bags stand side by side, closed. Clicking a bag opens it and lays out its
+2. **Packed.** The Level 1 bags stand side by side, closed, in the same rows and order as their
+   clusters in the flatlay (by bag), so switching views moves things as little as possible. Clicking a bag opens it and lays out its
    contents as a flatlay. Level 2 bags inside it appear closed, and clicking one opens it in the same
    way. A breadcrumb (Trip › Suitcase › Toiletry pouch) leads back out.
 3. **Outline and inspector (Decided).** A sidebar tree of the trip (bags, their contents, unpacked
@@ -188,6 +191,8 @@ journey.
 Between the flatlay and the packed views (and when opening a bag), things fly out of their bags to
 their places and back in, shrinking as they go in. Suitcases close their lid and stand up onto their
 wheels, or lie down and open. Things packed or taken out with a drag fly in or out the same way.
+The camera moves on the same clock as the things, and a slow frame pauses the animation rather than
+skipping part of it.
 
 Packing is done by dragging an object onto a bag, in the 3D view or in the outline, or with a
 "Move to" menu.

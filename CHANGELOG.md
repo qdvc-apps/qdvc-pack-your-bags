@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.1
+
+- Switching between Flatlay and Packed keeps things in the same places: the packed view stands the
+  bags in the same rows and order as their clusters in the flatlay, and the luggage mats and clusters
+  keep trip order instead of being sorted by size, so they no longer swap places when you pack.
+- Smoother view changes: models that leave the table are kept and reused, the models and labels the
+  next view needs are built ahead in idle moments, the camera moves on the same clock as everything
+  else, and a slow frame pauses the animation instead of making it jump.
+- `LogSceneTransitions` (a hidden setting) logs each view change's frame times.
+
 ## 0.4.0
 
 - 17 new things: wired earphones (3.5 mm jack or USB-C), wireless earphones in their case, towels

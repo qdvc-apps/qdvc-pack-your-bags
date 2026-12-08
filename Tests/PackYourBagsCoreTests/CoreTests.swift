@@ -551,4 +551,106 @@ final class LayoutTests: XCTestCase {
         XCTAssertEqual(LayoutEngine.dropTarget(in: inside, trip: t, x: p.x, z: p.z, dragging: comb), .inside(pouch))
         XCTAssertTrue(inside.regions.contains { $0.dropTarget == .unpacked && $0.isDropZone })
     }
+
+    /// A trip with enough bags that the flatlay needs more than one row on the checked mat.
+    private func manyBags() -> (Trip, [UUID]) {
+        var t = Trip()
+        var bags: [UUID] = []
+        for _ in 0..<4 { bags.append(t.add(.suitcase)) }
+        bags.append(t.add(.pramBag))
+        bags.append(t.add(.backpack))
+        bags.append(t.add(.slingBag))
+        bags.append(t.add(.weekender))
+        for (i, s) in bags.prefix(4).enumerated() {
+            for k in [ObjectKind.shirt, .trousers, .outerwear, .laptop, .socks, .underwear].prefix(2 + i) {
+                t.add(k, at: .inside(s))
+            }
+        }
+        let pouch = t.add(.pouch, at: .inside(bags[5]))
+        t.add(.toothbrush, at: .inside(pouch))
+        t.add(.passport, at: .inside(bags[5]))
+        let loose = t.add(.pouch)
+        t.add(.comb, at: .inside(loose))
+        t.add(.plugAdapter)
+        t.add(.sunglasses)
+        return (t, bags)
+    }
+
+    /// Checks that rectangles (by name: left and back edges) share rows, and are in the same order
+    /// along each row and from back to front, in both views.
+    private func assertSameArrangement(_ a: [String: (x: Double, z: Double)], _ b: [String: (x: Double, z: Double)],
+                                       file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(Set(a.keys), Set(b.keys), file: file, line: line)
+        let names = a.keys.sorted()
+        for (i, m) in names.enumerated() {
+            for n in names[(i + 1)...] {
+                guard let am = a[m], let an = a[n], let bm = b[m], let bn = b[n] else { continue }
+                let sameRowA = abs(am.z - an.z) < 1e-9, sameRowB = abs(bm.z - bn.z) < 1e-9
+                XCTAssertEqual(sameRowA, sameRowB, "\(m) and \(n) share a row in one view only", file: file, line: line)
+                if sameRowA {
+                    XCTAssertEqual(am.x < an.x, bm.x < bn.x, "\(m) and \(n) swap places", file: file, line: line)
+                } else {
+                    XCTAssertEqual(am.z < an.z, bm.z < bn.z, "\(m) and \(n) swap rows", file: file, line: line)
+                }
+            }
+        }
+    }
+
+    func testPackedViewKeepsTheFlatlaysRowsAndOrder() {
+        let (t, bags) = manyBags()
+        let flat = LayoutEngine.flatlay(t, grouping: .byBag)
+        let packed = LayoutEngine.packed(t, focus: nil)
+        // The mats and clusters on the table, and the bags' clusters on each mat.
+        func clusters(_ l: SceneLayout, level: Int) -> [String: (x: Double, z: Double)] {
+            var out: [String: (x: Double, z: Double)] = [:]
+            for r in l.regions where r.level == level { out[r.id] = (r.minX, r.minZ) }
+            return out
+        }
+        func onTable(_ l: SceneLayout) -> [String: (x: Double, z: Double)] {
+            let loose = clusters(l, level: 1).filter { !$0.key.hasPrefix("bag-") }
+            return clusters(l, level: 0).merging(loose) { first, _ in first }
+        }
+        assertSameArrangement(onTable(flat), onTable(packed))
+        for mat in ["class-checked", "class-cabin"] {
+            func onMat(_ l: SceneLayout) -> [String: (x: Double, z: Double)] {
+                guard let m = l.regions.first(where: { $0.id == mat }) else { return [:] }
+                return clusters(l, level: 1).filter { m.contains(x: $0.value.x + 0.01, z: $0.value.z + 0.01) }
+            }
+            assertSameArrangement(onMat(flat), onMat(packed))
+        }
+        let checkedRows = Set(bags.prefix(5).compactMap { id in flat.regions.first { $0.id == "bag-\(id)" }?.minZ })
+        XCTAssertGreaterThan(checkedRows.count, 1, "The test needs more than one row of checked bags")
+        // Things not packed yet keep their places too, though the loose pouch is closed when packed.
+        func unpacked(_ l: SceneLayout) -> [String: (x: Double, z: Double)] {
+            var out: [String: (x: Double, z: Double)] = [:]
+            for o in t.unpackedObjects where o.level != .bag1 {
+                let name = "\(o.displayName) \(o.id)"
+                if let r = l.regions.first(where: { $0.id == "bag-\(o.id)" }) {
+                    out[name] = (r.minX, r.minZ)
+                } else if let p = l.placement(for: o.id) {
+                    out[name] = (p.x - p.footprintWidth / 2, p.z - p.footprintDepth / 2)
+                }
+            }
+            return out
+        }
+        assertSameArrangement(unpacked(flat), unpacked(packed))
+    }
+
+    func testBagsKeepTheirPlacesWhenTheirContentsChange() throws {
+        let (start, bags) = manyBags()
+        var t = start
+        func firstRow(_ l: SceneLayout) throws -> [UUID] {
+            let mat = try XCTUnwrap(l.regions.first { $0.id == "class-checked" })
+            let clusters = l.regions.filter { r in r.level == 1 && mat.contains(x: r.centreX, z: r.centreZ) }
+            let front = clusters.map(\.minZ).min() ?? 0
+            return clusters.filter { abs($0.minZ - front) < 1e-9 }.sorted { $0.minX < $1.minX }
+                .compactMap { UUID(uuidString: String($0.id.dropFirst(4))) }
+        }
+        let before = try firstRow(LayoutEngine.flatlay(t, grouping: .byBag))
+        XCTAssertEqual(before.first, bags[0], "Bags keep trip order on their mat")
+        // Packing a lot into the last suitcase doesn't move it ahead of the others.
+        for _ in 0..<6 { t.add(.towel, at: .inside(bags[3])) }
+        XCTAssertEqual(try firstRow(LayoutEngine.flatlay(t, grouping: .byBag)).first, bags[0])
+        XCTAssertEqual(try firstRow(LayoutEngine.packed(t, focus: nil)).first, bags[0])
+    }
 }

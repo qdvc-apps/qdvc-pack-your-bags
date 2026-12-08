@@ -44,7 +44,12 @@ first, then the biggest), puts the result on a platform (`Style`: padding, label
 thickness per level) and returns the placements and regions relative to its corner; each platform
 raises what's on it, so placements carry a `y` and regions a `baseY`. Rows are spaced by `Laid.hide`:
 how far behind itself the next row can hide the table at the angled view's pitch (0.8 × height), so a
-row with labels in it is never hidden by tall things in front. Labels sit along each region's front
+row with labels in it is never hidden by tall things in front. The table itself and the luggage mats
+keep their members in trip order (`Group.keepsOrder`) instead of sorting by size, so clusters don't
+swap places when their contents change. Each layout also records its rows (`Laid.arrangement`: group
+ID → rows of member keys, where a bag's cluster has the bag's key), and the packed view is laid out
+with the flatlay's (by bag) as hints, so its bags and clusters keep the flatlay's rows and order and
+switching views doesn't send them flying across the table. Labels sit along each region's front
 edge. Level 1 bags stand upright as in the
 packed view, except suitcases, which lie open (`RestPose.open`: lid beside the base, so the footprint
 is twice the width and the height is half the depth). The **packed** view stands the Level 1 bags in a
@@ -67,7 +72,31 @@ can't follow an arc or a moving target:
   model replaces it; the other way round, the open model (closed, standing) lies down and opens.
   `closedRigTransform` gives the open model's transform for a given standing one.
 
-A new change first finishes the running tweens (glides just stop where they are). Bag and named
+A new change first finishes the running tweens (glides just stop where they are). The camera moves
+on the same clock (its own tween, not RealityKit's `move(to:)`), and `tick` never advances the clock
+by more than `maxStep` (a 20 fps frame) at once.
+
+Building models (`ModelFactory`, `MeshKit`, `generateCollisionShapes`) and label meshes
+(`generateText`) is slow and has to happen on the main thread, and a view change used to rebuild
+every model coming into view and every label at once. That stalled the first frames, and because
+the tweens were stepped by the real frame time, the animation then jumped ahead. So:
+
+- a model leaving the table is **parked** (`park`) rather than thrown away, and `takeEntity` reuses
+  it, keyed by `modelKey` (`builtKeys` remembers each entity's key); parked models for objects that
+  are gone or look different are dropped (`pruneParked`);
+- after each change, `queueWarmUp` lists the models not built yet in every pose an object can take
+  (items flat, Level 1 bags standing, suitcases also open), and `tick` builds them for up to 4 ms per
+  idle frame (no tweens, no drag);
+- label meshes are cached by text, size and weight, and `prepare` queues the labels of the view most
+  likely to come next (the other of Flatlay and Packed) to be built in idle frames too;
+- the standing suitcase that replaces the open one at the end of a close is taken before the
+  animation starts.
+
+To measure a view change, run `defaults write qdvc.packyourbags.mac LogSceneTransitions -bool YES`,
+restart the app, and watch `log stream --predicate 'subsystem == "qdvc.packyourbags.mac"'`: each
+change logs the time spent setting it up, the number of frames, the mean and longest frame times,
+and how many frames were slower than 45 fps. Scene updates are also marked as "Scene update"
+signpost intervals (Instruments, Points of Interest / os_signpost). Bag and named
 cluster platforms have collision and are named `region:<uuid>`, so clicking one selects it. The
 selection gets a plate underneath and a pin (a lathed teardrop) bobbing above it. The platforms and labels
 (`generateText`, laid flat) are rebuilt when the regions change. The camera is a `PerspectiveCamera`
@@ -150,6 +179,9 @@ The app was written without a Mac or a compiler. If something is off in 3D, chec
    symbols, rendering threw; the first error stops further attempts.
 6. **Animations**: if nothing moves between views (things jump), the per-frame subscription isn't
    firing; check `content.subscribe(to: SceneEvents.Update.self, ...)` in `TripSceneView`. If a
+   change is still choppy, log its frame times (`LogSceneTransitions`, section 1.3): a long set-up
+   or one long first frame points at building on the main thread; many slow frames with a short
+   set-up point at rendering (the GPU) or at the update events not arriving every frame. If a
    suitcase's lid swings the wrong way or ends up beside the base, flip the angle's sign in
    `SceneController.setLid`; if it stands up upside down, flip the quarter turn in `closedRigTransform`.
 7. **Selection in the outline**: List selection with tags inside `DisclosureGroup`s should highlight

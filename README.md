@@ -17,7 +17,8 @@ Part of the [QDVC](https://github.com/qdvc-apps) suite.
   category or owner. By bag, the bags' clusters sit on **Checked luggage** and **Cabin luggage** mats;
   a pouch with things in it, and any **named cluster** you make ("Night things"), is a sub-cluster.
   Bags stand up; suitcases lie open. Big labels, spaced so nothing tall hides them.
-- **Packed:** the bags standing side by side. Click a bag to open it and see its contents laid out;
+- **Packed:** the bags standing side by side, in the same rows and order as in the flatlay, so
+  switching views moves things as little as possible. Click a bag to open it and see its contents laid out;
   click a pouch or folder inside to open that too. A breadcrumb leads back out.
 - **Animated:** between views, things fly out of their bags and back in; suitcases lie down and open,
   or close and stand up.
