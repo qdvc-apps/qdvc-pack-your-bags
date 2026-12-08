@@ -18,6 +18,9 @@ Part of the [QDVC](https://github.com/qdvc-apps) suite.
 - **Packed:** the bags standing side by side. Click a bag to open it and see its contents laid out;
   click a pouch or folder inside to open that too. A breadcrumb leads back out.
 - **Switch views** from the toolbar or the View menu: Flatlay ⌘1, Packed ⌘2, Weigh-in ⌘3, Checklist ⌘4.
+- **Add Items** picker (⇧⌘A): search (it knows "diaper", "stroller", "wifi"…), category chips, and a
+  little 3D picture of every kind.
+- **Table colours:** Linen, Sage, Blush, Sky, Slate or Oak, dark automatically in Dark Mode.
 - **Packing by dragging:** drag things onto a bag, a group or the "Take out" zone, in 3D or in the outline.
 - **Weigh-in board:** a gauge per bag against its allowance, scale readings with history, what went in
   or out since the last weigh-in, and suggestions such as "Move MacBook Pro (1.6 kg) to Day backpack".

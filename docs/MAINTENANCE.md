@@ -83,6 +83,19 @@ pans. A pinch zooms.
 This file and `ModelFactory.swift` don't import SwiftUI, because SwiftUI's `Material` would clash with
 RealityKit's.
 
+### 1.5 Table colours and the item picker
+
+`TableTheme` holds each table colour's light and dark palette: table, platforms, labels, drop zones,
+selection and drop highlights. It's stored with `@AppStorage("tableTheme")`, so every window and the
+View menu share it. `TripSceneView` passes the palette for the current appearance to the scene, which
+recolours the floor and rebuilds the platforms and labels when it changes.
+
+The Add Items picker (`AddItemSheet`) shows a picture of each kind, drawn by `ThumbnailRenderer`:
+an offscreen `RealityRenderer` (macOS 15) renders the model into a 256 px `.bgra8Unorm_srgb` Metal
+texture against the theme's platform colour, and Core Image turns it into a `CGImage`. Thumbnails are
+cached per kind and background, rendered one at a time, and the kind's SF Symbol stands in if
+rendering fails. Search uses `ObjectKind.matches`, which also checks each kind's `searchTerms`.
+
 ### 1.5 First things to check on a Mac
 
 The app was written without a Mac or a compiler. If something is off in 3D, check these first:
@@ -96,6 +109,9 @@ The app was written without a Mac or a compiler. If something is off in 3D, chec
    angle in `SceneController.label`.
 4. **Custom meshes** (`MeshKit`): if a shape looks inside out or too dark, check the normals in
    `extrude`, `tube` or `lathe`.
+5. **Item picker thumbnails**: if they look too dark or washed out, the texture's colour space is the
+   suspect (`ThumbnailRenderer.render`: try `.bgra8Unorm` with `CGColorSpace.sRGB`). If they stay as
+   symbols, rendering threw; the first error stops further attempts.
 
 ## 2. App icon
 

@@ -111,10 +111,11 @@ final class Builder {
     /// A flat strap along a path (cm): `halfN` across the path in the direction
     /// cross(tangent, facing), `halfB` in the remaining direction.
     func strap(_ path: [SIMD3<Float>], halfN: Float, halfB: Float, facing: SIMD3<Float>, _ colour: String,
-               smooth: Bool = true, rough: Float = 0.8) {
+               smooth: Bool = true, closed: Bool = false, rough: Float = 0.8) {
         let pts = path.map { $0 / 100 }
-        let curve = smooth ? MeshKit.smooth(pts) : pts
-        guard let mesh = MeshKit.tube(curve, halfN: halfN / 100, halfB: halfB / 100, reference: facing, sides: 14)
+        let curve = smooth ? MeshKit.smooth(pts, closed: closed) : pts
+        guard let mesh = MeshKit.tube(curve, halfN: halfN / 100, halfB: halfB / 100, reference: facing,
+                                      closed: closed, sides: 14)
         else { return }
         add(mesh, Builder.soft(colour, roughness: rough), at: [0, 0, 0])
     }
@@ -251,6 +252,28 @@ enum ModelFactory {
                 b.ring(radius: 1.2, tube: 0.25, at: [x, 9.8, 0], axis: .z, metal, rough: 0.3, metal: true)
             }
             b.box(3, 1.6, 0.4, at: -6, 4.6, dp / 2 + 0.5, "#FFFFFF", r: 0.15)
+        case .handbag:
+            // In the style of a folding nylon tote: a trapezoid body, a leather flap with a press
+            // stud, leather handles, trim along the top and leather base corners.
+            let leather = "#9A6442"
+            let body: [SIMD2<Float>] = [[-14, 0], [0, 0], [14, 0], [16.5, 14], [19, 27.5], [0, 27.5], [-19, 27.5],
+                                        [-16.5, 14]]
+            b.extrude(body, thickness: dp, bevel: 2.5, plane: .xy, c, rough: 0.6)
+            let flap: [SIMD2<Float>] = [[-3.6, 28.6], [3.6, 28.6], [3.6, 22], [0, 19.6], [-3.6, 22]]
+            b.extrude(flap, thickness: 0.8, bevel: 0.3, plane: .xy, at: [0, 0, dp / 2 + 0.1], leather, smooth: 1,
+                      rough: 0.5)
+            b.cylinder(0.4, radius: 0.8, at: 0, 21.8, dp / 2 + 0.7, "#C9A227", axis: .z, rough: 0.3, metal: true)
+            for side in [-1, 1] as [Float] {
+                b.box(6, 3, dp + 0.4, at: side * 12.5, 1.5, 0, leather, r: 0.6)
+            }
+            b.tube([[-18.5, 27.8, 0], [18.5, 27.8, 0]], radius: 0.5, leather, smooth: false, rough: 0.5)
+            for side in [-1, 1] as [Float] {
+                let handle: [SIMD3<Float>] = [[-9, 27.6, side * 4], [-10, 36, side * 3.2], [-6, 45, side * 2.2],
+                                              [0, 47, side * 2], [6, 45, side * 2.2], [10, 36, side * 3.2],
+                                              [9, 27.6, side * 4]]
+                b.strap(handle, halfN: 1.1, halfB: 0.25, facing: [0, 0, 1], leather, rough: 0.5)
+            }
+
         // MARK: Level 2 bags (flat)
         case .pouch:
             b.box(w, h, dp, at: 0, h / 2, 0, c, r: min(h / 2, 3))
@@ -417,9 +440,124 @@ enum ModelFactory {
             }
             b.box(0.4, h * 0.4, 1.2, at: w / 2, h / 2, 0, "#1E2430")
 
+        case .travelRouter:
+            // A slim white travel router with a small status display and its ports along one end.
+            b.box(w, h, dp, at: 0, h / 2, 0, c, r: 0.55, rough: 0.35)
+            b.box(2.6, 0.06, 1.5, at: 0, h + 0.01, -2.6, "#1B1F27", r: 0.2, rough: 0.2)
+            b.box(2.2, 0.06, 1.1, at: 0, h + 0.03, -2.6, "#3D8BFD", r: 0.15, rough: 0.2)
+            b.box(1.6, 0.06, 0.25, at: 0, h + 0.01, 2.9, "#B8C2CC", r: 0.1)
+            for x in [-1.4, 1.4] as [Float] {
+                b.box(1.6, 0.8, 0.12, at: x, h / 2, dp / 2 + 0.02, "#2B2F36", r: 0.1)
+            }
+            b.box(0.9, 0.3, 0.12, at: 2.6, h / 2, dp / 2 + 0.02, "#2B2F36", r: 0.1)
+        case .portableDrive:
+            b.box(w, h, dp, at: 0, h / 2, 0, c, r: 0.7, rough: 0.4)
+            b.box(w - 1, 0.06, dp - 1, at: 0, h + 0.01, 0, Hex.shade(c, 1.2), r: 0.5, rough: 0.3)
+            b.cylinder(0.06, radius: 0.3, at: 2.8, h + 0.04, 4.6, "#4FC3F7", rough: 0.2)
+            b.box(1.0, 0.35, 0.12, at: 0, h / 2, dp / 2 + 0.02, "#22262C", r: 0.1)
+
         // MARK: Baby
         case .travelPram:
             travelPram(b, canopy: c)
+        case .babySleepSuit:
+            let dz: Float = -1.75
+            let half: [SIMD2<Float>] = [[0, -21.5], [3.8, -23.5], [8.5, -22], [18, -10], [18.5, -6], [14.5, -5],
+                                        [9, -13.5], [9.5, 6], [9.2, 22], [8.6, 26], [6, 27], [3, 26.2], [1.6, 10]]
+            let shift = SIMD2<Float>(0, dz)
+            b.extrude(mirrored(half).map { $0 + shift }, thickness: 1.6, bevel: 0.7, plane: .xz, c)
+            let trim = Hex.shade(c, 0.82)
+            for side in [-1, 1] as [Float] {
+                let foot: [SIMD2<Float>] = [[side * 3, 23], [side * 9.3, 23], [side * 8.6, 26], [side * 6, 27], [side * 3, 26.2]]
+                b.extrude(foot.map { $0 + shift }, thickness: 1.8, bevel: 0.5, plane: .xz, trim)
+                let cuff: [SIMD2<Float>] = [[side * 18, -10], [side * 18.5, -6], [side * 14.5, -5], [side * 15.2, -8.8]]
+                b.extrude(cuff.map { $0 + shift }, thickness: 1.8, bevel: 0.4, plane: .xz, trim, smooth: 1)
+            }
+            let neck: [SIMD2<Float>] = [[-3.8, -23.5], [0, -21.5], [3.8, -23.5], [4.3, -22.3], [0, -20.2], [-4.3, -22.3]]
+            b.extrude(neck.map { $0 + shift }, thickness: 1.9, bevel: 0.4, plane: .xz, trim, smooth: 1)
+            for z in [-18, -13, -8, -3, 2, 7] as [Float] {
+                b.cylinder(0.3, radius: 0.5, at: 0, 1.7, z + dz, "#FFFFFF")
+            }
+            b.extrude(star(centre: [4.5, -12 + dz], outer: 2.6, inner: 1.1), thickness: 1.8, bevel: 0.3, plane: .xz,
+                      "#F6C35B", smooth: 0)
+        case .babyTrousers:
+            let half: [SIMD2<Float>] = [[0, -15], [8.5, -15], [9.5, -6], [8.5, 12.5], [8.6, 15], [3.2, 15], [3, 12.5],
+                                        [0, -1.5]]
+            b.extrude(mirrored(half), thickness: 1.4, bevel: 0.6, plane: .xz, c)
+            let trim = Hex.shade(c, 0.82)
+            b.extrude([[-8.6, -15], [8.6, -15], [8.8, -12.6], [-8.8, -12.6]], thickness: 1.7, bevel: 0.5, plane: .xz,
+                      trim, smooth: 1)
+            for side in [-1, 1] as [Float] {
+                let cuff: [SIMD2<Float>] = [[side * 3.2, 12.6], [side * 8.6, 12.6], [side * 8.6, 15], [side * 3.2, 15]]
+                b.extrude(cuff, thickness: 1.65, bevel: 0.45, plane: .xz, trim, smooth: 1)
+                b.tube([[0, 1.8, -13.6], [side * 1.2, 1.8, -12.2], [side * 1.6, 1.8, -9.8]], radius: 0.18, "#FFFFFF")
+            }
+        case .babyShirt:
+            let half: [SIMD2<Float>] = [[0, -10.5], [3.5, -13], [6.5, -12.5], [13.5, -7.5], [11, -2.5], [8.2, -4.5],
+                                        [8.5, 12.5]]
+            b.extrude(mirrored(half), thickness: 1.3, bevel: 0.55, plane: .xz, c)
+            let neck: [SIMD2<Float>] = [[-3.5, -13], [0, -10.5], [3.5, -13], [4.1, -11.9], [0, -9.2], [-4.1, -11.9]]
+            b.extrude(neck, thickness: 1.55, bevel: 0.4, plane: .xz, Hex.shade(c, 0.85), smooth: 1)
+            let heart: [SIMD2<Float>] = [[0, 4.2], [-2.6, 1.6], [-2.8, 0.2], [-1.6, -0.8], [0, 0.2], [1.6, -0.8],
+                                         [2.8, 0.2], [2.6, 1.6]]
+            b.extrude(heart, thickness: 1.5, bevel: 0.3, plane: .xz, "#FFFFFF", smooth: 1)
+        case .babyHat:
+            // A beanie with a ribbed band and two little bear ears.
+            let dome: [SIMD2<Float>] = [[7.4, 0], [7.4, 3.2], [7.1, 5.4], [6.2, 7.6], [4.6, 9.2], [2.5, 10.0], [0, 10.2]]
+            b.lathe(dome, at: [0, 0, 0], axis: .y, c, rough: 0.9)
+            b.lathe([[7.8, 0], [7.9, 0.2], [7.9, 3.0], [7.6, 3.3], [7.4, 3.3]], at: [0, 0, 0], axis: .y,
+                    Hex.shade(c, 0.85), caps: false, rough: 0.95)
+            for side in [-1, 1] as [Float] {
+                b.sphere(2.2, at: side * 4.6, 9.4, 0, c)
+                b.sphere(1.2, at: side * 4.9, 9.7, 1.3, "#F7C9D9")
+            }
+        case .nappies:
+            // A pack standing up, with a coloured band, a round badge with a star, and a carry handle.
+            let pack = "#FAFAFA"
+            b.box(w, 20, dp, at: 0, 10, 0, pack, r: 1.6, rough: 0.5)
+            b.box(w + 0.1, 6, dp + 0.1, at: 0, 15, 0, c, r: 1.6, rough: 0.5)
+            b.cylinder(0.2, radius: 4.5, at: 0, 7.5, dp / 2 + 0.05, Hex.shade(c, 1.12), axis: .z)
+            b.extrude(star(centre: [0, 7.5], outer: 2.6, inner: 1.15), thickness: 0.4, bevel: 0.1, plane: .xy,
+                      at: [0, 0, dp / 2 + 0.3], "#FFFFFF", smooth: 0)
+            for x in [-8.5, 8.5] as [Float] {
+                b.tube([[x, 1.5, dp / 2 + 0.06], [x, 7, dp / 2 + 0.06]], radius: 0.4, c, smooth: false)
+            }
+            b.strap([[-4, 20, 0], [-3.5, 23.5, 0], [0, 24.5, 0], [3.5, 23.5, 0], [4, 20, 0]], halfN: 1.2, halfB: 0.12,
+                    facing: [0, 0, 1], pack, rough: 0.5)
+
+        // MARK: Gifts
+        case .giftBoxed:
+            let ribbon = "#F28DA8"
+            let size: Float = 16, tall: Float = 10
+            b.box(size, tall - 2, size, at: 0, (tall - 2) / 2, 0, c, r: 0.3)
+            b.box(size + 0.6, 2.2, size + 0.6, at: 0, tall - 1.1, 0, Hex.shade(c, 1.08), r: 0.3)
+            b.box(2.2, tall + 0.15, size + 0.7, at: 0, tall / 2, 0, ribbon)
+            b.box(size + 0.7, tall + 0.15, 2.2, at: 0, tall / 2, 0, ribbon)
+            for side in [-1, 1] as [Float] {
+                let loop: [SIMD3<Float>] = [[0, tall + 0.4, 0], [side * 1.8, tall + 2.6, -0.4], [side * 4.2, tall + 2.8, 0],
+                                            [side * 3.6, tall + 1.0, 0.5]]
+                b.strap(loop, halfN: 0.12, halfB: 1.1, facing: [0, 0, 1], ribbon, closed: true, rough: 0.4)
+                b.strap([[0, tall + 0.3, 0], [side * 1.5, tall + 0.25, 1.5], [side * 2.6, tall + 0.2, 4.2]], halfN: 0.9,
+                        halfB: 0.12, facing: [0, 1, 0], ribbon, rough: 0.4)
+            }
+            b.sphere(1.2, at: 0, tall + 0.6, 0, ribbon)
+        case .giftSachet:
+            // A little drawstring pouch, tied with a bow.
+            let ribbon = "#E9C46A"
+            let shape: [SIMD2<Float>] = [[-5, 6.5], [5, 6.5], [5.2, 0], [4.6, -2.2], [2.6, -3.2], [4.2, -4.8], [4.2, -6.2],
+                                         [2, -6.6], [0, -6.0], [-2, -6.6], [-4.2, -6.2], [-4.2, -4.8], [-2.6, -3.2],
+                                         [-4.6, -2.2], [-5.2, 0]]
+            b.extrude(shape, thickness: 2.2, bevel: 1.0, plane: .xz, c)
+            b.strap([[-3, 1.9, -3.2], [0, 2.3, -3.3], [3, 1.9, -3.2]], halfN: 0.6, halfB: 0.1, facing: [0, 1, 0], ribbon,
+                    rough: 0.4)
+            for side in [-1, 1] as [Float] {
+                let loop: [SIMD3<Float>] = [[0, 2.4, -3.3], [side * 1.6, 2.4, -4.6], [side * 3.0, 2.4, -4.0],
+                                            [side * 2.2, 2.4, -2.6]]
+                b.strap(loop, halfN: 0.6, halfB: 0.1, facing: [0, 1, 0], ribbon, closed: true, rough: 0.4)
+                b.strap([[0, 2.35, -3.3], [side * 1.2, 2.3, -1.8], [side * 1.8, 2.25, 0.6]], halfN: 0.5, halfB: 0.08,
+                        facing: [0, 1, 0], ribbon, rough: 0.4)
+            }
+            b.sphere(0.5, at: 0, 2.5, -3.3, ribbon)
+
         // MARK: Toiletries
         case .shampoo:
             let body: [SIMD2<Float>] = [[0, 0], [1.9, 0], [2.15, 0.4], [2.2, 1], [2.2, 11], [2.0, 12.2], [1.3, 13],
@@ -444,10 +582,11 @@ enum ModelFactory {
             b.box(w, h, dp, at: 0, h / 2, 0, c, r: 1)
             b.box(w * 0.3, 0.8, 1.6, at: 0, h + 0.2, 0, "#FFFFFF", r: 0.35)
         case .toiletPaper:
+            // Standing on end, so it doesn't look as if it's about to roll away.
             let roll: [SIMD2<Float>] = [[2.1, 10], [2.1, 0.05], [2.4, 0], [5.3, 0], [5.5, 0.2], [5.5, 9.8], [5.3, 10],
                                         [2.4, 10], [2.1, 9.95]]
-            b.lathe(roll, at: [-w / 2, dp / 2, 0], axis: .x, c, caps: false, rough: 0.95)
-            b.lathe([[2.0, 0], [2.0, 10]], at: [-w / 2, dp / 2, 0], axis: .x, "#C9A27E", caps: false)
+            b.lathe(roll, at: [0, 0, 0], axis: .y, c, caps: false, rough: 0.95)
+            b.lathe([[2.0, 10], [2.0, 0]], at: [0, 0, 0], axis: .y, "#C9A27E", caps: false)
         case .faceMask:
             b.box(w, h, dp, at: 0, h / 2, 0, c, r: 0.25)
             for z in [-dp * 0.2, 0, dp * 0.2] {
@@ -485,11 +624,12 @@ enum ModelFactory {
             b.lathe([[0, 21], [2.3, 21], [2.3, 24], [0, 24]], at: [0, 3.5, -12], axis: .z, Hex.shade(c, 0.65))
             b.ring(radius: 1.2, tube: 0.25, at: [0, 6.0, 11], axis: .x, Hex.shade(c, 0.65))
         case .smartWatch:
+            // The colour is the strap's.
             let band = (dp - 4.5) / 2
-            b.box(4, 1.2, 4.5, at: 0, 0.6, 0, c, r: 1)
+            b.box(4, 1.2, 4.5, at: 0, 0.6, 0, "#2D2D2D", r: 1)
             b.box(3.2, 0.05, 3.7, at: 0, 1.21, 0, "#101215", rough: 0.15)
-            b.box(2.2, 0.4, band, at: 0, 0.2, 2.25 + band / 2, "#9CCBF2", r: 0.15)
-            b.box(2.2, 0.4, band, at: 0, 0.2, -2.25 - band / 2, "#9CCBF2", r: 0.15)
+            b.box(2.2, 0.4, band, at: 0, 0.2, 2.25 + band / 2, c, r: 0.15)
+            b.box(2.2, 0.4, band, at: 0, 0.2, -2.25 - band / 2, c, r: 0.15)
             b.cylinder(0.5, radius: 0.35, at: 2.2, 0.7, -0.6, metal, axis: .x, metal: true)
         case .watchCharger:
             b.cylinder(0.4, radius: w / 2 - 0.3, at: 0, 0.2, 0, c)
@@ -501,6 +641,20 @@ enum ModelFactory {
         case .simEjectPaperclip:
             b.cylinder(dp, radius: 0.08, at: -w * 0.3, 0.08, 0, metal, axis: .z, metal: true)
             b.cylinder(dp * 0.7, radius: 0.08, at: w * 0.3, 0.08, dp * 0.15, metal, axis: .z, metal: true)
+
+        case .luggageScale:
+            // A hand-held digital scale with its webbing strap and hook laid out beside it.
+            let dx: Float = -5.7
+            let body: [SIMD2<Float>] = [[-5.5, -2.3], [5.5, -2.3], [6, 0], [5.5, 2.3], [-5.5, 2.3], [-6, 0]]
+            b.extrude(body.map { $0 + SIMD2<Float>(dx, 0) }, thickness: 2.8, bevel: 1.1, plane: .xz, c, rough: 0.5)
+            b.box(4.2, 0.1, 2.4, at: dx - 1.2, 2.82, 0, "#9FB8A0", r: 0.2, rough: 0.2)
+            b.box(3.6, 0.12, 1.8, at: dx - 1.2, 2.85, 0, "#2E3B2F", r: 0.15, rough: 0.2)
+            b.cylinder(0.2, radius: 0.6, at: dx + 3, 2.85, 0, "#F59E6C")
+            let webbing: [SIMD3<Float>] = [[6, 0.3, 0], [9, 0.3, -1.6], [14, 0.3, -1.7], [16.5, 0.3, 0], [14, 0.3, 1.7],
+                                           [9, 0.3, 1.6]]
+            b.strap(webbing.map { $0 + SIMD3<Float>(dx, 0, 0) }, halfN: 1.25, halfB: 0.12, facing: [0, 1, 0], "#1E2430",
+                    closed: true)
+            b.box(1.2, 0.8, 3.2, at: dx + 16.8, 0.4, 0, metal, r: 0.2, metal: true)
 
         // MARK: Documents
         case .passport:
@@ -641,6 +795,20 @@ enum ModelFactory {
         for a in angles { hood.append([-8 + 19 * cos(a), 64 + 19 * sin(a)]) }
         for a in angles.reversed() { hood.append([-8 + 16 * cos(a), 64 + 16 * sin(a)]) }
         b.extrude(hood, thickness: 34, bevel: 1.2, plane: .xy, c, smooth: 1)
+    }
+
+    /// A symmetric outline from its right half (x ≥ 0), drawn from the top centre round to the bottom centre.
+    static func mirrored(_ half: [SIMD2<Float>]) -> [SIMD2<Float>] {
+        half + half.reversed().map { SIMD2<Float>(-$0.x, $0.y) }
+    }
+
+    /// A five-pointed star outline.
+    static func star(centre c: SIMD2<Float>, outer: Float, inner: Float) -> [SIMD2<Float>] {
+        (0..<10).map { i in
+            let a = -Float.pi / 2 + Float(i) * .pi / 5
+            let r = i % 2 == 0 ? outer : inner
+            return c + SIMD2<Float>(cos(a) * r, sin(a) * r)
+        }
     }
 
     /// A loosely coiled cable lying on the table.

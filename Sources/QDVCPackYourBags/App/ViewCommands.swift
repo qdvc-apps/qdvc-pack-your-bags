@@ -12,9 +12,11 @@ extension FocusedValues {
     }
 }
 
-/// View menu: Flatlay ⌘1, Packed ⌘2, Weigh-in ⌘3, Checklist ⌘4, plus the 3D view's controls.
+/// View menu: Flatlay ⌘1, Packed ⌘2, Weigh-in ⌘3, Checklist ⌘4, the 3D view's controls,
+/// the table colour, and Add Items… (⇧⌘A).
 struct ViewCommands: Commands {
     @FocusedValue(\.tripUI) private var ui
+    @AppStorage(TableTheme.storageKey) private var theme: TableTheme = TableTheme.standard
 
     var body: some Commands {
         CommandGroup(before: .toolbar) {
@@ -42,6 +44,13 @@ struct ViewCommands: Commands {
                 ui?.angled = !down
             }))
             .disabled(ui == nil || !(ui?.mode == .flatlay || ui?.mode == .packed))
+            Picker("Table Colour", selection: $theme) {
+                ForEach(TableTheme.allCases) { t in Text(t.title).tag(t) }
+            }
+            Divider()
+            Button("Add Items…") { ui?.sheet = .addItem }
+                .keyboardShortcut("a", modifiers: [.command, .shift])
+                .disabled(ui == nil)
             Divider()
         }
     }

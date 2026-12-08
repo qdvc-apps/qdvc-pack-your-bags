@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0
+
+- New things to pack: a handbag in the style of a Longchamp Le Pliage, a travel router like the
+  UniFi Travel Router, a portable hard drive, a baby sleep suit, trousers, shirt and hat, a pack of
+  nappies, a boxed gift, a gift sachet and a luggage scale. Gifts have their own category.
+- Colours can be changed for clothes, water bottles, the smart watch's strap, the USB fan's accent,
+  the pram's hood, gifts and nappies, as well as bags.
+- Add Items picker (the + button or ⇧⌘A) replaces the Add menu: search with synonyms, category chips,
+  3D thumbnails rendered offscreen, and a choice of where new things go.
+- Six table colours (Linen, Sage, Blush, Sky, Slate, Oak), each with a Dark Mode version, in
+  View › Table Colour and the 3D view's palette button. Linen is the default; the old near-white table
+  is gone.
+- The toilet roll stands on end.
+
 ## 0.2.0
 
 - New 3D models with real silhouettes: a half-moon sling bag with strap, D-rings and zips; briefs;

@@ -132,7 +132,7 @@ struct OptionsSection: View {
     var body: some View {
         let kind = object.kind
         if kind.hasPlug || kind == .plugAdapter || kind == .suitcase || kind == .outerwear || kind == .powerbank
-            || kind.isLiquid || object.isBag || kind == .other {
+            || kind.isLiquid || object.isBag || kind.colourLabel != nil {
             Section("Details") {
                 if kind.hasPlug {
                     Picker("Plug", selection: $object.options.plugType.guarded()) {
@@ -171,8 +171,17 @@ struct OptionsSection: View {
                 if kind.isLiquid {
                     OptionalIntField(title: "Volume", value: $object.options.volumeMillilitres, suffix: "ml")
                 }
+                if let label = kind.colourLabel {
+                    HStack {
+                        ColorPicker(label, selection: colourBinding, supportsOpacity: false)
+                        if object.options.colourHex != nil && kind != .other {
+                            Button("Reset") { object.options.colourHex = nil }
+                                .buttonStyle(.link)
+                                .font(.caption)
+                        }
+                    }
+                }
                 if object.isBag || kind == .other {
-                    ColorPicker("Colour", selection: colourBinding, supportsOpacity: false)
                     DimensionsEditor(object: $object)
                 }
             }

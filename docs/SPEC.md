@@ -91,12 +91,27 @@ typing it or by weighing it on a kitchen scale.
 | Document: vaccination papers | item (document) | 0.01 kg | |
 | Document: hotel booking | item (document) | 0.01 kg | |
 | Document: other | item (document) | 0.01 kg | |
+| Handbag (in the style of a Longchamp Le Pliage) | 1 | 0.25 kg | Colour |
+| Travel router (similar to a UniFi Travel Router) | item | 0.089 kg | |
+| Portable hard drive | item | 0.18 kg | |
+| Baby sleep suit | item | 0.12 kg | Colour |
+| Baby trousers | item | 0.07 kg | Colour |
+| Baby shirt | item | 0.06 kg | Colour |
+| Baby hat | item | 0.04 kg | Colour |
+| Pack of nappies | item | 1.4 kg | Packaging colour; a consumable |
+| Gift (boxed) | item | 0.4 kg | Wrapping colour |
+| Gift (sachet) | item | 0.06 kg | Wrapping colour |
+| Luggage scale | item | 0.12 kg | |
 
 [1] Plug type, chosen per object: Type I with earthing pin, Type I without earthing pin, Type G,
 Type F. More types can be added later.
 
 **Decided:** a generic "Other item" (a rounded box with a custom name, weight and colour) for
 anything not in the catalogue, such as souvenirs.
+
+Colours can be changed for bags, clothes (including baby clothes and the hat), water bottles, the
+smart watch's strap, the USB fan's accent, the pram's hood, gifts' wrapping, the nappies' packaging
+and Other items.
 
 ### 3.3 Per-object properties
 
@@ -140,6 +155,15 @@ journey.
 
 Packing is done by dragging an object onto a bag, in the 3D view or in the outline, or with a
 "Move to" menu.
+
+Things are added with the **Add Items** picker (the + button, or ⇧⌘A): a search field that also
+knows other words ("diaper", "stroller", "wifi"), category chips, and a tile with a little 3D picture
+for each kind. Clicking a tile adds one to the bag chosen at the bottom (the selected or open bag by
+default), and the picker stays open for more.
+
+The table the 3D view is set on comes in six colours (Linen, Sage, Blush, Sky, Slate and Oak), each
+with a dark version used automatically in Dark Mode. Choose one in View › Table Colour or from the
+palette button in the 3D view.
 
 Switch views with the toolbar or the View menu: Flatlay ⌘1, Packed ⌘2, Weigh-in ⌘3, Checklist ⌘4.
 The View menu also has Show Everything (⌘0), Zoom In (⌘=), Zoom Out (⌘−) and Look Straight Down.

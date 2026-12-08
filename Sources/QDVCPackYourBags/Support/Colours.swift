@@ -15,6 +15,11 @@ enum Hex {
         return NSColor(srgbRed: CGFloat(c.r), green: CGFloat(c.g), blue: CGFloat(c.b), alpha: CGFloat(alpha))
     }
 
+    static func cgColor(_ hex: String) -> CGColor {
+        let c = rgb(hex)
+        return CGColor(srgbRed: CGFloat(c.r), green: CGFloat(c.g), blue: CGFloat(c.b), alpha: 1)
+    }
+
     static func color(_ hex: String) -> Color {
         let c = rgb(hex)
         return Color(.sRGB, red: c.r, green: c.g, blue: c.b, opacity: 1)
@@ -47,6 +52,4 @@ enum Theme {
     static let ok = Color(red: 0.20, green: 0.70, blue: 0.40)
     static let near = Color(red: 0.95, green: 0.70, blue: 0.10)
     static let over = Color(red: 0.92, green: 0.30, blue: 0.27)
-    /// Behind the 3D view: the floor's colour, so the edges of the table never show.
-    static let floorHex = "#F4EEE8"
 }

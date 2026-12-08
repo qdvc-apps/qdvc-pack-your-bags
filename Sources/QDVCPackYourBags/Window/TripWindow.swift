@@ -39,7 +39,12 @@ struct TripWindow: View {
                 .pickerStyle(.segmented)
                 .help("Flatlay ⌘1, packed bags ⌘2, weigh-in ⌘3, or checklist ⌘4")
 
-                AddObjectMenu(trip: $document.trip, ui: ui)
+                Button {
+                    ui.sheet = .addItem
+                } label: {
+                    Label("Add", systemImage: "plus")
+                }
+                .help("Add bags and items to the trip (⇧⌘A)")
 
                 Menu {
                     Button("Trip Details…") { ui.sheet = .tripDetails }
@@ -74,6 +79,7 @@ struct TripWindow: View {
             case .returnTrip: ReturnTripSheet(trip: document.trip) { newTrip in
                 newDocument(TripDocument(trip: newTrip))
             }
+            case .addItem: AddItemSheet(trip: $document.trip, ui: ui)
             }
         }
     }
@@ -100,61 +106,6 @@ struct DetailView: View {
         case .flatlay, .packed: SceneScreen(trip: $trip, ui: ui)
         case .weighIn: WeighInBoard(trip: $trip, ui: ui)
         case .checklist: ChecklistView(trip: $trip, ui: ui)
-        }
-    }
-}
-
-/// The + menu: every kind in the catalogue, grouped. A new object goes into the selected bag
-/// when it can (or the bag open in the packed view), and is selected so it can be named.
-struct AddObjectMenu: View {
-    @Binding var trip: Trip
-    let ui: TripUIState
-
-    var body: some View {
-        Menu {
-            ForEach(ObjectCategory.allCases, id: \.self) { category in
-                let kinds = ObjectKind.allCases.filter { $0.category == category }
-                if category == .bags || category == .organisers {
-                    Section(category.displayName) { buttons(kinds) }
-                } else if !kinds.isEmpty {
-                    Menu(category.displayName) { buttons(kinds) }
-                }
-            }
-        } label: {
-            Label("Add", systemImage: "plus")
-        }
-        .help("Add a bag or an item to the trip")
-    }
-
-    @ViewBuilder
-    private func buttons(_ kinds: [ObjectKind]) -> some View {
-        ForEach(kinds, id: \.self) { kind in
-            Button {
-                add(kind)
-            } label: {
-                Label(kind.displayName, systemImage: kind.symbolName)
-            }
-        }
-    }
-
-    private func add(_ kind: ObjectKind) {
-        var target = Location.unpacked
-        for candidate in [ui.selection, ui.mode == .packed ? ui.focus : nil].compactMap({ $0 }) {
-            if let o = trip.object(candidate), o.isBag {
-                let probe = PackObject(kind: kind)
-                var t = trip
-                t.objects.append(probe)
-                if t.canPlace(probe.id, at: .inside(candidate)).isAllowed {
-                    target = .inside(candidate)
-                    break
-                }
-            }
-        }
-        let id = trip.add(kind, at: target)
-        ui.selection = id
-        if ui.mode == .weighIn || ui.mode == .checklist { ui.mode = .packed }
-        if case .inside(let bag) = target, ui.mode == .packed, ui.focus != bag, kind.level == .item {
-            ui.show("Added to \(trip.object(bag)?.displayName ?? "the bag").")
         }
     }
 }

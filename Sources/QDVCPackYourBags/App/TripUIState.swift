@@ -32,7 +32,7 @@ final class TripUIState {
     }
 
     enum Sheet: String, Identifiable {
-        case tripDetails, clothing, returnTrip
+        case tripDetails, clothing, returnTrip, addItem
 
         var id: Self { self }
     }

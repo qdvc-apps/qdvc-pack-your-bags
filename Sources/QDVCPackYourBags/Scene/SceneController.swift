@@ -17,6 +17,8 @@ struct SceneInput: Equatable {
     /// Mode, focus and grouping: a change means a different view, so the camera starts afresh.
     var viewKey: String
     var viewSize: CGSize
+    /// Table, platform and label colours, for the theme and appearance (light or dark).
+    var palette: TableTheme.Palette
 }
 
 /// Owns the RealityKit entities. Entities are kept per object and moved (animated) when the
@@ -36,6 +38,8 @@ final class SceneController {
     private var pan = SIMD2<Float>(0, 0)
     private var flyZoom: Float = 1
     private var isSetUp = false
+    private var floor: ModelEntity?
+    private var palette = TableTheme.standard.palette(dark: false)
 
     private enum DragState {
         case object(id: UUID, entity: Entity, offset: SIMD3<Float>, baseY: Float)
@@ -44,16 +48,14 @@ final class SceneController {
 
     private var drag: DragState?
 
-    static let selectionHex = "#F7B6C8"
-    static let dropHex = "#BFE8CF"
-    static let platformHex = "#CDCBC8"
 
     func setUpIfNeeded() {
         guard !isSetUp else { return }
         isSetUp = true
 
         let floor = ModelEntity(mesh: .generatePlane(width: 40, depth: 40),
-                                materials: [Builder.material(Theme.floorHex, roughness: 0.95)])
+                                materials: [Builder.material(palette.floor, roughness: 0.95)])
+        self.floor = floor
         floor.name = "floor"
         floor.position = [0, -0.0005, 0]
         floor.components.set(CollisionComponent(shapes: [.generateBox(width: 40, height: 0.001, depth: 40)]))
@@ -89,10 +91,15 @@ final class SceneController {
         last = input
 
         let sameView = previous?.viewKey == input.viewKey
+        let paletteChanged = previous?.palette != input.palette
+        if paletteChanged {
+            palette = input.palette
+            floor?.model?.materials = [Builder.material(palette.floor, roughness: 0.95)]
+        }
         if previous == nil || previous?.layout != input.layout || previous?.trip != input.trip {
             syncObjects(input, animated: previous != nil && sameView)
         }
-        if previous?.layout.regions != input.layout.regions {
+        if previous?.layout.regions != input.layout.regions || paletteChanged {
             syncRegions(input.layout)
         }
         updateSelection(input)
@@ -210,14 +217,14 @@ final class SceneController {
             let surface: Float
             if r.isDropZone {
                 let mat = ModelEntity(mesh: .generatePlane(width: Float(r.width), depth: Float(r.depth), cornerRadius: 0.03),
-                                      materials: [Builder.material("#E2ECFA", roughness: 0.9)])
+                                      materials: [Builder.material(palette.dropZone, roughness: 0.9)])
                 mat.position = [Float(r.centreX), 0.0006, Float(r.centreZ)]
                 regionLayer.addChild(mat)
                 surface = 0.0006
             } else {
                 let slab = ModelEntity(mesh: .generateBox(width: Float(r.width), height: platform, depth: Float(r.depth),
                                                           cornerRadius: platform * 0.45),
-                                       materials: [Builder.material(SceneController.platformHex, roughness: 0.85)])
+                                       materials: [Builder.material(palette.platform, roughness: 0.85)])
                 slab.position = [Float(r.centreX), platform / 2, Float(r.centreZ)]
                 regionLayer.addChild(slab)
                 surface = platform
@@ -226,12 +233,12 @@ final class SceneController {
             let x = Float(r.minX) + 0.025
             let baselineZ = r.labelEdge == .back ? Float(r.minZ) + 0.048 : Float(r.maxZ) - 0.024
             let maxWidth = Float(r.width) - 0.05
-            let title = label(r.title, size: 0.03, colour: "#3B3F4A", weight: .semibold, maxWidth: maxWidth)
+            let title = label(r.title, size: 0.03, colour: palette.label, weight: .semibold, maxWidth: maxWidth)
             title.position = [x, surface + 0.0006, baselineZ]
             regionLayer.addChild(title)
             let used = title.model?.mesh.bounds.extents.x ?? 0
             if !r.subtitle.isEmpty && used + 0.08 < maxWidth {
-                let sub = label(r.subtitle, size: 0.022, colour: "#7A808C", weight: .regular,
+                let sub = label(r.subtitle, size: 0.022, colour: palette.subtitle, weight: .regular,
                                 maxWidth: maxWidth - used - 0.02)
                 sub.position = [x + used + 0.02, surface + 0.0006, baselineZ]
                 regionLayer.addChild(sub)
@@ -262,7 +269,7 @@ final class SceneController {
     private func updateSelection(_ input: SceneInput) {
         markerLayer.children.filter { $0.name == "selection" }.forEach { $0.removeFromParent() }
         guard let id = input.selection, let p = input.layout.placement(for: id) else { return }
-        let m = plate(for: p.footprintWidth + 0.025, p.footprintDepth + 0.025, colour: SceneController.selectionHex)
+        let m = plate(for: p.footprintWidth + 0.025, p.footprintDepth + 0.025, colour: palette.selection)
         m.name = "selection"
         m.position = [Float(p.x), Float(p.y) + 0.001, Float(p.z)]
         markerLayer.addChild(m)
@@ -278,7 +285,7 @@ final class SceneController {
             rect = (r.centreX, r.centreZ, r.width, r.depth, r.isDropZone ? 0 : LayoutEngine.platformHeight)
         }
         guard let rect else { return }
-        let m = plate(for: rect.w, rect.d, colour: SceneController.dropHex)
+        let m = plate(for: rect.w, rect.d, colour: palette.drop)
         m.name = "drop"
         m.position = [Float(rect.x), Float(rect.y) + 0.0009, Float(rect.z)]
         markerLayer.addChild(m)

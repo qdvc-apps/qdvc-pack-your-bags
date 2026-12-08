@@ -18,6 +18,29 @@ final class CatalogueTests: XCTestCase {
         XCTAssertFalse(ObjectKind.laptop.isDocument)
     }
 
+    func testNewKindsAndSearch() {
+        XCTAssertEqual(ObjectKind.handbag.level, .bag1)
+        XCTAssertEqual(ObjectKind.nappies.category, .baby)
+        XCTAssertTrue(ObjectKind.nappies.isConsumable)
+        XCTAssertEqual(ObjectKind.giftBoxed.category, .gifts)
+        XCTAssertTrue(ObjectKind.nappies.matches("diaper"))
+        XCTAssertTrue(ObjectKind.travelPram.matches("Stroller"))
+        XCTAssertTrue(ObjectKind.travelRouter.matches("wifi"))
+        XCTAssertTrue(ObjectKind.babySleepSuit.matches("onesie"))
+        XCTAssertTrue(ObjectKind.shirt.matches("clothing"), "Category names match too")
+        XCTAssertFalse(ObjectKind.passport.matches("router"))
+        XCTAssertTrue(ObjectKind.passport.matches(""), "An empty search shows everything")
+        XCTAssertEqual(ObjectKind.smartWatch.colourLabel, "Strap colour")
+        XCTAssertEqual(ObjectKind.usbFan.colourLabel, "Accent colour")
+        XCTAssertEqual(ObjectKind.waterBottle.colourLabel, "Colour")
+        XCTAssertEqual(ObjectKind.babyHat.colourLabel, "Colour")
+        XCTAssertNil(ObjectKind.passport.colourLabel)
+        var t = Trip()
+        let handbag = t.add(.handbag)
+        let gift = t.add(.giftBoxed, at: .inside(handbag))
+        XCTAssertEqual(t.object(gift)?.location, .inside(handbag))
+    }
+
     func testVariantsChangeWeightAndSize() {
         var o = ObjectOptions()
         o.suitcaseSize = .cabin

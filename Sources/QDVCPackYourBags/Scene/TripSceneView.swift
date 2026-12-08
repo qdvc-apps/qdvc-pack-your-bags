@@ -20,6 +20,10 @@ struct TripSceneView: View {
 
     @State private var controller = SceneController()
     @State private var zoomAtGestureStart: Double?
+    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(TableTheme.storageKey) private var theme: TableTheme = TableTheme.standard
+
+    private var palette: TableTheme.Palette { theme.palette(dark: colorScheme == .dark) }
 
     /// The table: the plane y = 0 (a transform whose y-axis is the plane's normal).
     private static let table = matrix_identity_float4x4
@@ -28,7 +32,7 @@ struct TripSceneView: View {
         GeometryReader { geo in
             let input = SceneInput(trip: trip, layout: layout, selection: selection, angled: angled, zoom: zoom,
                                    fitRequest: fitRequest, flyRequest: flyRequest, flyTarget: flyTarget,
-                                   viewKey: viewKey, viewSize: geo.size)
+                                   viewKey: viewKey, viewSize: geo.size, palette: palette)
             RealityView { content in
                 controller.setUpIfNeeded()
                 content.add(controller.root)
@@ -39,7 +43,7 @@ struct TripSceneView: View {
             .simultaneousGesture(tapGesture)
             .simultaneousGesture(magnifyGesture)
         }
-        .background(Hex.color(Theme.floorHex))
+        .background(Hex.color(palette.floor))
     }
 
     private var tapGesture: some Gesture {
@@ -187,6 +191,7 @@ struct Breadcrumb: View {
 
 struct SceneControls: View {
     @Bindable var ui: TripUIState
+    @AppStorage(TableTheme.storageKey) private var theme: TableTheme = TableTheme.standard
 
     var body: some View {
         HStack(spacing: 10) {
@@ -204,6 +209,18 @@ struct SceneControls: View {
                 Image(systemName: ui.angled ? "view.3d" : "square.grid.2x2")
             }
             .help(ui.angled ? "Look straight down" : "Look at an angle")
+            Menu {
+                Picker("Table Colour", selection: $theme) {
+                    ForEach(TableTheme.allCases) { t in Text(t.title).tag(t) }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Image(systemName: "paintpalette")
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Table colour (dark automatically in Dark Mode)")
             if ui.mode == .flatlay {
                 Divider().frame(height: 16)
                 Picker("Group", selection: $ui.grouping) {
@@ -232,12 +249,12 @@ struct EmptyTripView: View {
                 .font(.system(size: 44))
                 .foregroundStyle(Hex.color("#7FB8F0"))
             Text("Let's pack!").font(.title2.weight(.semibold))
-            Text("Add bags and things from the + menu in the toolbar, or start with a few essentials.")
+            Text("Add bags and things with the + button in the toolbar, or start with a few essentials.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: 320)
             HStack {
-                Button("Add a Suitcase") { ui.selection = trip.add(.suitcase) }
+                Button("Add Items…") { ui.sheet = .addItem }
                 Button("Add a Starter Set") { trip.addStarterSet() }
                     .buttonStyle(.borderedProminent)
             }
