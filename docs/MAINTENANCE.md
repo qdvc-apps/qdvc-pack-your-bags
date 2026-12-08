@@ -73,8 +73,19 @@ can't follow an arc or a moving target:
   `closedRigTransform` gives the open model's transform for a given standing one.
 
 A new change first finishes the running tweens (glides just stop where they are). The camera moves
-on the same clock (its own tween, not RealityKit's `move(to:)`), and `tick` never advances the clock
-by more than `maxStep` (a 20 fps frame) at once.
+on the same clock (its own tween, not RealityKit's `move(to:)`). In the first three frames after a
+change, `tick` advances the clock by at most `maxStep` (a 20 fps frame) per frame, so what's left of
+the set-up stall doesn't eat the start of the animation; after that it follows the real time, so a
+slow frame mid-way doesn't leave things behind schedule.
+
+Every arc's height follows the eased progress (`sin(π·k)`), so a thing moves along the same arc
+whatever the timing; with the height on the linear time and the position eased, it went up nearly
+straight, dashed across and came down nearly straight. In a change of view, a thing's arc is as high
+as it moves **across the screen** (`screenTravel`: its position relative to each layout's centre and
+size, since the camera frames each layout in turn), not across the table: because the packed view
+follows the flatlay's arrangement, a bag can move a metre or two on the table while keeping its
+place on screen, and a jump as high as the table distance made it seem to hang in the air while
+the camera followed it. Jumps into and out of bags still follow the distance on the table.
 
 Building models (`ModelFactory`, `MeshKit`, `generateCollisionShapes`) and label meshes
 (`generateText`) is slow and has to happen on the main thread, and a view change used to rebuild
@@ -95,7 +106,8 @@ the tweens were stepped by the real frame time, the animation then jumped ahead.
 To measure a view change, run `defaults write qdvc.packyourbags.mac LogSceneTransitions -bool YES`,
 restart the app, and watch `log stream --predicate 'subsystem == "qdvc.packyourbags.mac"'`: each
 change logs the time spent setting it up, the number of frames, the mean and longest frame times,
-and how many frames were slower than 45 fps. Scene updates are also marked as "Scene update"
+how many frames were slower than 45 fps, and when each frame over 25 ms ended (seconds into the
+change) and how long it took. Scene updates are also marked as "Scene update"
 signpost intervals (Instruments, Points of Interest / os_signpost). Bag and named
 cluster platforms have collision and are named `region:<uuid>`, so clicking one selects it. The
 selection gets a plate underneath and a pin (a lathed teardrop) bobbing above it. The platforms and labels

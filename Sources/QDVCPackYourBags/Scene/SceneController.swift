@@ -44,8 +44,8 @@ extension TableTheme.Palette {
 /// Building models and label meshes is slow, and it happens on the main thread, so a view change
 /// that builds many of them stalls the first frames of its animation. So models that leave the
 /// table are parked and reused, the models and labels the next view needs are built ahead in idle
-/// frames, and the animations' clock never advances more than `maxStep` in one frame, so a stall
-/// pauses them rather than skipping part of them.
+/// frames, and in the first frames after a change the animations' clock advances at most `maxStep`
+/// per frame, so what's left of the set-up stall doesn't skip the start of the animation.
 @MainActor
 final class SceneController {
     // Lazy: SwiftUI evaluates `@State` initial values on every view update, so creating a
@@ -95,9 +95,14 @@ final class SceneController {
 
     private var drag: DragState?
 
-    /// The most the animations' clock advances in one frame (a 20 fps frame). After a stall the
-    /// animations carry on from where they were instead of jumping ahead.
+    /// The most the animations' clock advances in each of the first `absorbingFrames` frames after
+    /// a change (a 20 fps frame), so the set-up doesn't eat the start of the animation. Later frames
+    /// follow the real time (up to `longestStep`), so a slow frame mid-way doesn't leave things
+    /// hanging behind schedule.
     private static let maxStep = 1.0 / 20
+    private static let absorbingFrames = 3
+    private static let longestStep = 0.25
+    private var absorbing = 0
     /// Time spent building ahead in an idle frame.
     private static let warmBudget = 0.004
 
@@ -113,6 +118,8 @@ final class SceneController {
         var total = 0.0
         var longest = 0.0
         var slow = 0
+        /// Frames longer than 25 ms: when they ended (seconds into the change) and how long they took.
+        var long: [(at: Double, length: Double)] = []
     }
 
     func setUpIfNeeded() {
@@ -202,6 +209,7 @@ final class SceneController {
             }
             frameCamera(input, duration: duration)
         }
+        absorbing = Self.absorbingFrames
         if Self.logsTransitions, previous != nil, !sameView {
             stats = TransitionStats(setUp: ProcessInfo.processInfo.systemUptime - started)
         }
@@ -249,6 +257,12 @@ final class SceneController {
         var seen = Set<UUID>()
         var arriving: [(id: UUID, entity: Entity, target: Transform)] = []
         var closing = Set<UUID>(), opening = Set<UUID>()
+        /// A view change's arcs are as high as the thing moves across the screen; other moves are nudges.
+        func arcHeight(_ e: Entity, to target: Transform) -> Float {
+            guard viewChange else { return 0.02 }
+            return Self.viewChangeHop(Self.screenTravel(from: e.position, in: oldLayout, to: target.translation,
+                                                        in: input.layout))
+        }
 
         for p in input.layout.placements {
             guard let o = input.trip.object(p.objectID) else { continue }
@@ -261,7 +275,11 @@ final class SceneController {
             if let e = objectEntities[o.id] {
                 if objectKeys[o.id] == key {
                     if !sameTransform(e, target) {
-                        if animate { glide(e, to: target, travel: viewChange) } else { e.transform = target }
+                        if animate {
+                            glide(e, to: target, travel: viewChange, hop: arcHeight(e, to: target))
+                        } else {
+                            e.transform = target
+                        }
                     }
                 } else if animate, o.kind == .suitcase, oldPose == .open, p.pose == .standing {
                     closing.insert(o.id)
@@ -276,7 +294,9 @@ final class SceneController {
                     park(e, for: o.id)
                     show(n, for: o, pose: p.pose)
                     objectKeys[o.id] = key
-                    if animate && !sameTransform(n, target) { glide(n, to: target, travel: viewChange) }
+                    if animate && !sameTransform(n, target) {
+                        glide(n, to: target, travel: viewChange, hop: arcHeight(n, to: target))
+                    }
                 }
             } else {
                 let n = takeEntity(o, pose: p.pose, airTag: airTag)
@@ -321,12 +341,16 @@ final class SceneController {
         }
         for id in closing {
             guard let o = input.trip.object(id), let p = input.layout.placement(for: id) else { continue }
-            closeSuitcase(o, to: transform(for: p), waitForContents: intoCount[id] != nil,
-                          airTag: Self.hasAirTag(o, in: input.trip))
+            let target = transform(for: p)
+            let hop = objectEntities[id].map { arcHeight($0, to: target) } ?? 0.02
+            closeSuitcase(o, to: target, waitForContents: intoCount[id] != nil,
+                          airTag: Self.hasAirTag(o, in: input.trip), hop: hop)
         }
         for id in opening {
             guard let o = input.trip.object(id), let p = input.layout.placement(for: id) else { continue }
-            openSuitcase(o, to: transform(for: p), airTag: Self.hasAirTag(o, in: input.trip))
+            let target = transform(for: p)
+            let hop = objectEntities[id].map { arcHeight($0, to: target) } ?? 0.02
+            openSuitcase(o, to: target, airTag: Self.hasAirTag(o, in: input.trip), hop: hop)
         }
 
         // Things coming out of a bag that was on the table, once it's open.
@@ -521,7 +545,13 @@ final class SceneController {
 
     /// Called every frame with the time since the last one.
     func tick(_ frameTime: Double) {
-        let dt = min(frameTime, Self.maxStep)
+        let dt: Double
+        if absorbing > 0 {
+            absorbing -= 1
+            dt = min(frameTime, Self.maxStep)
+        } else {
+            dt = min(frameTime, Self.longestStep)
+        }
         clock += dt
         if let c = cameraTween {
             c.elapsed += dt
@@ -558,15 +588,19 @@ final class SceneController {
             s.total += frameTime
             s.longest = max(s.longest, frameTime)
             if frameTime > 1.0 / 45 { s.slow += 1 }
+            if frameTime > 0.025 { s.long.append((s.total, frameTime)) }
             stats = s
             if tweens.isEmpty && cameraTween == nil {
                 stats = nil
                 let setUp: Double = s.setUp * 1000, mean: Double = s.total / Double(max(s.frames, 1)) * 1000
                 let longest: Double = s.longest * 1000, frames = s.frames, slow = s.slow
+                let long = s.long.isEmpty ? "none" : s.long.map { frame in
+                    String(format: "%.2f s (%.0f ms)", frame.at, frame.length * 1000)
+                }.joined(separator: ", ")
                 Self.log.notice("""
                     View change: \(setUp, format: .fixed(precision: 1)) ms to set up, \(frames) frames, \
                     mean \(mean, format: .fixed(precision: 1)) ms, longest \(longest, format: .fixed(precision: 1)) ms, \
-                    \(slow) slower than 45 fps
+                    \(slow) slower than 45 fps; frames over 25 ms: \(long, privacy: .public)
                     """)
             }
         }
@@ -603,18 +637,39 @@ final class SceneController {
 
     private static func mix(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ k: Float) -> SIMD3<Float> { a + (b - a) * k }
 
+    /// How high something jumps to get from a to b on the same table (into or out of a bag).
     private static func hopHeight(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Float {
         let d = length(SIMD2<Float>(b.x - a.x, b.z - a.z))
         return 0.05 + min(0.35, d * 0.22)
     }
 
-    /// Moves along an arc (high for a change of view, low for a nudge).
-    private func glide(_ e: Entity, to target: Transform, travel: Bool) {
+    /// How far something moves across the screen in a change of view, as a share of the view's
+    /// size. The camera frames each layout in turn, so this compares positions relative to each
+    /// layout's own centre and size, not on the table.
+    private static func screenTravel(from a: SIMD3<Float>, in old: SceneLayout, to b: SIMD3<Float>,
+                                     in new: SceneLayout) -> Float {
+        func relative(_ p: SIMD3<Float>, _ l: SceneLayout) -> SIMD2<Float> {
+            let span = Float(max(l.maxX - l.minX, l.maxZ - l.minZ, 0.1))
+            let cx = Float(l.minX + l.maxX) / 2, cz = Float(l.minZ + l.maxZ) / 2
+            return SIMD2<Float>(p.x - cx, p.z - cz) / span
+        }
+        return length(relative(b, new) - relative(a, old))
+    }
+
+    /// How high something jumps in a change of view: barely, if it keeps its place on screen (it
+    /// would seem to float while the camera follows it), higher the further it goes across.
+    private static func viewChangeHop(_ screenTravel: Float) -> Float {
+        0.025 + min(0.3, screenTravel * 0.5)
+    }
+
+    /// Moves along an arc: `hop` high at the middle (a low one for a nudge). The height follows
+    /// the eased progress, so the path is the same arc whatever the timing, rather than a jump
+    /// straight up, a dash across and a drop straight down.
+    private func glide(_ e: Entity, to target: Transform, travel: Bool, hop: Float = 0.02) {
         let a = e.transform
-        let hop: Float = travel ? Self.hopHeight(a.translation, target.translation) : 0.02
         run(Tween(delay: 0, duration: travel ? 0.8 : 0.35, stopsWhereItIs: true, step: { u in
             let k = Self.ease(u)
-            let up: Float = hop * sin(Float.pi * Float(u))
+            let up: Float = hop * sin(Float.pi * k)
             e.transform = Transform(scale: Self.mix(a.scale, target.scale, k),
                                     rotation: simd_slerp(a.rotation, target.rotation, k),
                                     translation: Self.mix(a.translation, target.translation, k) + [0, up, 0])
@@ -630,7 +685,7 @@ final class SceneController {
             let k = Self.ease(u)
             let end = container.convert(position: mouth, to: world)
             let hop = Self.hopHeight(a.translation, end)
-            let up: Float = hop * sin(Float.pi * Float(u))
+            let up: Float = hop * sin(Float.pi * k)
             let s: Float = 1 - 0.88 * k
             e.transform = Transform(scale: a.scale * s, rotation: a.rotation,
                                     translation: Self.mix(a.translation, end, k) + [0, up, 0])
@@ -646,7 +701,7 @@ final class SceneController {
                   step: { u in
             let k = Self.ease(u)
             let hop = Self.hopHeight(start, target.translation)
-            let up: Float = hop * sin(Float.pi * Float(u))
+            let up: Float = hop * sin(Float.pi * k)
             let s: Float = 0.12 + 0.88 * k
             e.transform = Transform(scale: target.scale * s, rotation: target.rotation,
                                     translation: Self.mix(start, target.translation, k) + [0, up, 0])
@@ -690,7 +745,8 @@ final class SceneController {
     }
 
     /// Lid over, then up onto its wheels; the standing model replaces the open one at the end.
-    private func closeSuitcase(_ o: PackObject, to target: Transform, waitForContents: Bool, airTag: Bool) {
+    private func closeSuitcase(_ o: PackObject, to target: Transform, waitForContents: Bool, airTag: Bool,
+                               hop: Float) {
         guard let rig = objectEntities[o.id] else { return }
         // Ready now (usually parked), so nothing is built while it moves.
         let standing = takeEntity(o, pose: .standing, airTag: airTag)
@@ -698,13 +754,12 @@ final class SceneController {
         let b = closedRigTransform(o, standing: target)
         let lidStart = waitForContents ? 0.5 : 0.05
         let lidEnd = lidStart + 0.4, riseEnd = lidEnd + 0.55
-        let hop = Self.hopHeight(a.translation, b.translation) * 0.5
         run(Tween(delay: 0, duration: riseEnd, step: { u in
             let time = u * riseEnd
             Self.setLid(rig, angle: .pi * Self.ease(Self.phase(time, lidStart, lidEnd)))
             let r = Self.phase(time, lidEnd, riseEnd)
             let k = Self.ease(r)
-            let up: Float = hop * sin(Float.pi * Float(r))
+            let up: Float = hop * sin(Float.pi * k)
             rig.transform = Transform(scale: [1, 1, 1], rotation: simd_slerp(a.rotation, b.rotation, k),
                                       translation: Self.mix(a.translation, b.translation, k) + [0, up, 0])
         }, onEnd: { [weak self] in
@@ -721,7 +776,7 @@ final class SceneController {
     }
 
     /// Swaps the standing model for the open one (closed, standing), lays it down and opens the lid.
-    private func openSuitcase(_ o: PackObject, to target: Transform, airTag: Bool) {
+    private func openSuitcase(_ o: PackObject, to target: Transform, airTag: Bool, hop: Float) {
         guard let standing = objectEntities[o.id] else { return }
         let rig = takeEntity(o, pose: .open, airTag: airTag)
         let a = closedRigTransform(o, standing: standing.transform)
@@ -730,12 +785,11 @@ final class SceneController {
         world.addChild(rig)
         park(standing, for: o.id)
         show(rig, for: o, pose: .open)
-        let hop = Self.hopHeight(a.translation, target.translation) * 0.5
         run(Tween(delay: 0, duration: 0.95, step: { u in
             let time = u * 0.95
             let r = Self.phase(time, 0, 0.55)
             let k = Self.ease(r)
-            let up: Float = hop * sin(Float.pi * Float(r))
+            let up: Float = hop * sin(Float.pi * k)
             rig.transform = Transform(scale: [1, 1, 1], rotation: simd_slerp(a.rotation, target.rotation, k),
                                       translation: Self.mix(a.translation, target.translation, k) + [0, up, 0])
             Self.setLid(rig, angle: .pi * (1 - Self.ease(Self.phase(time, 0.55, 0.95))))

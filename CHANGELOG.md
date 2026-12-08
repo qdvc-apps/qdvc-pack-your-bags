@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.2
+
+- Bags no longer seem to hang in mid-air between views: a thing jumps only as high as it moves across
+  the screen (bags that keep their place barely lift), and every arc follows the thing's progress, so
+  nothing rises straight up before it moves across.
+- The time step is limited only in the first frames after a change; later slow frames no longer
+  leave the animation behind.
+- The view-change log also says when each long frame happened.
+- Four drafts for a new icon showing the flatlay, in `design/icon-options-flatlay/`.
+
 ## 0.4.1
 
 - Switching between Flatlay and Packed keeps things in the same places: the packed view stands the

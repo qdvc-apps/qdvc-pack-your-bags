@@ -73,6 +73,7 @@ sample-trips/                a sample trip
 docs/SPEC.md                 requirements and decisions
 docs/MAINTENANCE.md          how it fits together, and traps to avoid (from QDVC Cursed Knowledge)
 design/icon-options/         the four draft icons the final one was chosen from
+design/icon-options-flatlay/ drafts for a flatlay icon (2x2 grid) and the script that draws them
 cursed-knowledge-reports/    reports for the QDVC Cursed Knowledge repo
 ai-assistance-logs/          records of AI-assisted development sessions
 ```
