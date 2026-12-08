@@ -36,9 +36,16 @@ values are stored in files, so never rename them.
 ### 1.3 The 3D view
 
 `LayoutEngine` (core) decides where everything goes, in metres on a table: x to the right, z towards
-the viewer. The **flatlay** groups objects ("knolling", biggest first, bags first) into clusters. Each
-cluster stands on a grey platform (`platformHeight`, so placements carry a `y`), with its label along
-the front edge, nearest the viewer, where nothing can hide it. Level 1 bags stand upright as in the
+the viewer. Layouts are trees of `Node`s: an object, or a `Group` of nodes. Level 0 groups are the
+checked and cabin luggage mats, level 1 the clusters (one per bag, worn, not packed yet), level 2 and
+deeper the sub-clusters (bags with contents, and the person's named clusters, `Trip.clusters`).
+`layOut(_:root:)` lays a group out in rows (a Level 1 bag first, then groups, then things; tall ones
+first, then the biggest), puts the result on a platform (`Style`: padding, label footer and platform
+thickness per level) and returns the placements and regions relative to its corner; each platform
+raises what's on it, so placements carry a `y` and regions a `baseY`. Rows are spaced by `Laid.hide`:
+how far behind itself the next row can hide the table at the angled view's pitch (0.8 × height), so a
+row with labels in it is never hidden by tall things in front. Labels sit along each region's front
+edge. Level 1 bags stand upright as in the
 packed view, except suitcases, which lie open (`RestPose.open`: lid beside the base, so the footprint
 is twice the width and the height is half the depth). The **packed** view stands the Level 1 bags in a
 row (suitcases closed), with what's worn and what's not packed yet in front of them. With a bag open,
@@ -46,8 +53,23 @@ it shows the bag on the left (a suitcase open) and its direct contents on a plat
 closed and drop zones for "Take out" and "Move to <parent>".
 
 `SceneController` turns a layout into RealityKit entities. It keeps one entity per object (named
-`obj:<uuid>`) and moves it with an animation when the layout changes. It rebuilds an entity only when
-its look changes (kind, options, stack size, pose, AirTag badge). The platforms and labels
+`obj:<uuid>`) and rebuilds it only when its look changes (kind, options, stack size, pose, AirTag
+badge). Changes are animated by its own tweens (`Tween`, stepped every frame by `tick`, which
+`TripSceneView` calls from a `SceneEvents.Update` subscription), because RealityKit's `move(to:)`
+can't follow an arc or a moving target:
+
+- things on the table before and after glide along an arc;
+- things that leave the table fly into the nearest container still shown (aiming at its "mouth",
+  which follows the container as it moves) and are removed; things that arrive fly out of the nearest
+  container that was shown, or pop up;
+- a suitcase going from open to standing swings its lid (the child entity named "lid", on a hinge
+  along the spine) over the base, then turns a quarter turn about x onto its wheels, and the standing
+  model replaces it; the other way round, the open model (closed, standing) lies down and opens.
+  `closedRigTransform` gives the open model's transform for a given standing one.
+
+A new change first finishes the running tweens (glides just stop where they are). Bag and named
+cluster platforms have collision and are named `region:<uuid>`, so clicking one selects it. The
+selection gets a plate underneath and a pin (a lathed teardrop) bobbing above it. The platforms and labels
 (`generateText`, laid flat) are rebuilt when the regions change. The camera is a `PerspectiveCamera`
 entity, framed from the layout's bounds, the view's aspect ratio and the pitch (about 53° angled, 82°
 straight down), plus the user's zoom and pan.
@@ -69,6 +91,10 @@ silhouette use `MeshKit`, which builds meshes with `MeshDescriptor`:
   shoulder straps, zips, cables, the coiled belt).
 - `lathe`: profiles turned about an axis (bottles, the toilet roll). `ring` is a torus (wheels,
   D-rings, glasses rims).
+- `loft`: a tube whose elliptical section changes along the path (sneaker uppers, the sunscreen
+  tube). `fan`: a patch from a centre to a ring of points (a shoe's opening, following its curve).
+- `checkCells` and `tiles`: gingham for checkered shirts, as flat squares just above the garment
+  (whole squares only, inside the outline), so no textures are needed.
 
 These meshes use a `PhysicallyBasedMaterial` with `faceCulling = .none` (`Builder.soft`), and
 `MeshKit` sets normals explicitly, so a triangle wound the wrong way still shows. When changing a
@@ -83,7 +109,17 @@ pans. A pinch zooms.
 This file and `ModelFactory.swift` don't import SwiftUI, because SwiftUI's `Material` would clash with
 RealityKit's.
 
-### 1.5 Table colours and the item picker
+### 1.5 Clusters and the outline
+
+A named cluster (`ItemCluster`: name and place) groups things in one place; objects point to it with
+`clusterID`. It only counts while the object is in the cluster's place (`Trip.clusterID(of:)`), so
+moving something elsewhere leaves its cluster without extra bookkeeping (`move` also clears it).
+Removing a bag moves its clusters, with its things, to Not packed yet. The outline (`SidebarView`)
+shows clusters as rows with their members; it's built from `DisclosureGroup`s whose folding is kept in
+`TripUIState.collapsed`, so selecting something elsewhere can unfold the rows around it
+(`unfold(around:)`) and scroll to it.
+
+### 1.6 Table colours and the item picker
 
 `TableTheme` holds each table colour's light and dark palette: table, platforms, labels, drop zones,
 selection and drop highlights. It's stored with `@AppStorage("tableTheme")`, so every window and the
@@ -96,7 +132,7 @@ texture against the theme's platform colour, and Core Image turns it into a `CGI
 cached per kind and background, rendered one at a time, and the kind's SF Symbol stands in if
 rendering fails. Search uses `ObjectKind.matches`, which also checks each kind's `searchTerms`.
 
-### 1.5 First things to check on a Mac
+### 1.7 First things to check on a Mac
 
 The app was written without a Mac or a compiler. If something is off in 3D, check these first:
 
@@ -112,6 +148,13 @@ The app was written without a Mac or a compiler. If something is off in 3D, chec
 5. **Item picker thumbnails**: if they look too dark or washed out, the texture's colour space is the
    suspect (`ThumbnailRenderer.render`: try `.bgra8Unorm` with `CGColorSpace.sRGB`). If they stay as
    symbols, rendering threw; the first error stops further attempts.
+6. **Animations**: if nothing moves between views (things jump), the per-frame subscription isn't
+   firing; check `content.subscribe(to: SceneEvents.Update.self, ...)` in `TripSceneView`. If a
+   suitcase's lid swings the wrong way or ends up beside the base, flip the angle's sign in
+   `SceneController.setLid`; if it stands up upside down, flip the quarter turn in `closedRigTransform`.
+7. **Selection in the outline**: List selection with tags inside `DisclosureGroup`s should highlight
+   the row; if selecting in 3D doesn't scroll the outline, check the rows' `.id(_:)` and
+   `ScrollViewReader` in `SidebarView`.
 
 ## 2. App icon
 

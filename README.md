@@ -14,13 +14,22 @@ Part of the [QDVC](https://github.com/qdvc-apps) suite.
 ## Features
 
 - **Flatlay:** every object in the trip laid out neatly, in clusters on grey platforms, grouped by bag,
-  category or owner. Bags stand up; suitcases lie open.
+  category or owner. By bag, the bags' clusters sit on **Checked luggage** and **Cabin luggage** mats;
+  a pouch with things in it, and any **named cluster** you make ("Night things"), is a sub-cluster.
+  Bags stand up; suitcases lie open. Big labels, spaced so nothing tall hides them.
 - **Packed:** the bags standing side by side. Click a bag to open it and see its contents laid out;
   click a pouch or folder inside to open that too. A breadcrumb leads back out.
+- **Animated:** between views, things fly out of their bags and back in; suitcases lie down and open,
+  or close and stand up.
+- **Selection in step:** click something in 3D and the outline unfolds to it; select it in the outline
+  and a pin bobs over it in 3D.
 - **Switch views** from the toolbar or the View menu: Flatlay ⌘1, Packed ⌘2, Weigh-in ⌘3, Checklist ⌘4.
 - **Add Items** picker (⇧⌘A): search (it knows "diaper", "stroller", "wifi"…), category chips, and a
   little 3D picture of every kind.
 - **Table colours:** Linen, Sage, Blush, Sky, Slate or Oak, dark automatically in Dark Mode.
+- **73 kinds of thing,** from passports and plug adapters to sneakers, sunscreen, nappies and a baby's
+  puffer jacket, built in 3D in code. Many can be recoloured; shirts can be checkered; towels come in
+  three sizes; wired earphones have a 3.5 mm or USB-C plug.
 - **Packing by dragging:** drag things onto a bag, a group or the "Take out" zone, in 3D or in the outline.
 - **Weigh-in board:** a gauge per bag against its allowance, scale readings with history, what went in
   or out since the last weigh-in, and suggestions such as "Move MacBook Pro (1.6 kg) to Day backpack".

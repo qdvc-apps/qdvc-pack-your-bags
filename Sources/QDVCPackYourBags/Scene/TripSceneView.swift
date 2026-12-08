@@ -15,7 +15,7 @@ struct TripSceneView: View {
     let flyTarget: UUID?
     let viewKey: String
     var onTap: (UUID?) -> Void
-    var onDrop: (UUID, Location?) -> Void
+    var onDrop: (UUID, DropDestination?) -> Void
     var onZoom: (Double) -> Void
 
     @State private var controller = SceneController()
@@ -36,6 +36,12 @@ struct TripSceneView: View {
             RealityView { content in
                 controller.setUpIfNeeded()
                 content.add(controller.root)
+                // Steps the fly-in, fly-out and suitcase animations, and the selection pin.
+                let scene = controller
+                scene.frameSubscription = content.subscribe(to: SceneEvents.Update.self, on: nil,
+                                                            componentType: nil) { event in
+                    MainActor.assumeIsolated { scene.tick(event.deltaTime) }
+                }
             } update: { _ in
                 controller.update(input)
             }
@@ -50,7 +56,7 @@ struct TripSceneView: View {
         SpatialTapGesture()
             .targetedToAnyEntity()
             .onEnded { value in
-                onTap(controller.objectID(for: value.entity))
+                onTap(controller.selectableID(for: value.entity))
             }
     }
 
@@ -133,7 +139,7 @@ struct SceneScreen: View {
 
     private var hint: String {
         if ui.mode == .flatlay {
-            return "Drag things onto a bag or a group to pack them · drag the table to look around · pinch to zoom"
+            return "Drag things onto a bag or a cluster to pack them · drag the table to look around · pinch to zoom"
         }
         if ui.focus == nil {
             return "Click a bag to open it · drag things onto a bag to pack them · drag the table to look around"
@@ -142,8 +148,12 @@ struct SceneScreen: View {
     }
 
     private func handleTap(_ id: UUID?) {
-        guard let id, let o = trip.object(id) else {
+        guard let id else {
             ui.selection = nil
+            return
+        }
+        guard let o = trip.object(id) else {
+            ui.selection = trip.isCluster(id) ? id : nil
             return
         }
         if ui.mode == .packed && o.isBag && id != ui.focus {
@@ -153,10 +163,11 @@ struct SceneScreen: View {
         }
     }
 
-    private func handleDrop(_ id: UUID, _ target: Location?) {
-        guard let target, let o = trip.object(id), o.location != target else { return }
+    private func handleDrop(_ id: UUID, _ target: DropDestination?) {
+        guard let target, let o = trip.object(id),
+              o.location != target.location || trip.clusterID(of: o) != target.clusterID else { return }
         do {
-            try trip.move(id, to: target)
+            try trip.move(id, to: target.location, cluster: target.clusterID)
             ui.selection = id
         } catch {
             ui.show(error.localizedDescription)

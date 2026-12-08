@@ -32,6 +32,13 @@ enum Hex {
         return String(format: "#%02X%02X%02X", ch(c.r), ch(c.g), ch(c.b))
     }
 
+    /// Part way from `a` to `b` (t = 0 is a, 1 is b).
+    static func mix(_ a: String, _ b: String, _ t: Double) -> String {
+        let x = rgb(a), y = rgb(b)
+        func ch(_ u: Double, _ v: Double) -> Int { Int(max(0, min(255, ((u + (v - u) * t) * 255).rounded()))) }
+        return String(format: "#%02X%02X%02X", ch(x.r, y.r), ch(x.g, y.g), ch(x.b, y.b))
+    }
+
     static func string(from color: Color) -> String? {
         guard let ns = NSColor(color).usingColorSpace(.sRGB) else { return nil }
         func ch(_ v: CGFloat) -> Int { Int(max(0, min(255, (v * 255).rounded()))) }

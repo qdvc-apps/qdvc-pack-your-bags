@@ -9,6 +9,7 @@ struct TripWindow: View {
     @Binding var document: TripDocument
     let fileURL: URL?
     @State private var ui = TripUIState()
+    @State private var clusterName = ""
     @Environment(\.newDocument) private var newDocument
 
     var body: some View {
@@ -72,6 +73,23 @@ struct TripWindow: View {
                 .help("Show or hide the inspector")
             }
         }
+        .alert("New Cluster", isPresented: clusterPromptShown, presenting: ui.clusterDraft) { draft in
+            TextField("Name", text: $clusterName, prompt: Text("Night things"))
+            Button("Create") {
+                let name = clusterName.trimmingCharacters(in: .whitespaces)
+                let id = document.trip.addCluster(named: name.isEmpty ? "Cluster" : name, at: draft.location,
+                                                  containing: draft.members)
+                clusterName = ""
+                ui.clusterDraft = nil
+                ui.selection = id
+            }
+            Button("Cancel", role: .cancel) {
+                clusterName = ""
+                ui.clusterDraft = nil
+            }
+        } message: { draft in
+            Text("A named group in \(document.trip.locationName(draft.location)). It gets its own platform in the 3D views.")
+        }
         .sheet(item: $ui.sheet) { sheet in
             switch sheet {
             case .tripDetails: TripDetailsSheet(trip: $document.trip)
@@ -82,6 +100,12 @@ struct TripWindow: View {
             case .addItem: AddItemSheet(trip: $document.trip, ui: ui)
             }
         }
+    }
+
+    private var clusterPromptShown: Binding<Bool> {
+        Binding(get: { ui.clusterDraft != nil }, set: { shown in
+            if !shown { ui.clusterDraft = nil }
+        })
     }
 
     /// The trip's name, or the file's while the trip still has the default name.

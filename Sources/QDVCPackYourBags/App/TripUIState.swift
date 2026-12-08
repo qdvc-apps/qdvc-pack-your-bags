@@ -37,8 +37,19 @@ final class TripUIState {
         var id: Self { self }
     }
 
+    /// A new named cluster waiting for its name: where it goes, and what goes in it.
+    struct ClusterDraft: Identifiable {
+        let id = UUID()
+        var location: Location
+        var members: [UUID]
+    }
+
     var mode: Mode = .packed
+    /// An object, or a named cluster.
     var selection: UUID?
+    /// Sidebar rows folded up by the person; everything else is unfolded.
+    var collapsed: Set<UUID> = []
+    var clusterDraft: ClusterDraft?
     /// In the packed view: the bags opened, outermost first. Empty shows all bags.
     var focusPath: [UUID] = []
     var grouping: FlatlayGrouping = .byBag
@@ -79,6 +90,34 @@ final class TripUIState {
         flyRequest += 1
     }
 
+    /// Unfolds the sidebar rows around an object or cluster, so it can be seen there.
+    func unfold(around id: UUID, in trip: Trip) {
+        var open: [UUID] = []
+        var containerID: UUID?
+        if let o = trip.object(id) {
+            if let c = trip.clusterID(of: o) { open.append(c) }
+            containerID = o.location.containerID
+        } else if let c = trip.cluster(id) {
+            containerID = c.location.containerID
+        }
+        if let containerID {
+            for step in trip.path(of: containerID) {
+                open.append(step.id)
+                if let c = trip.clusterID(of: step) { open.append(c) }
+            }
+        }
+        let folded = collapsed.intersection(open)
+        if !folded.isEmpty { collapsed.subtract(folded) }
+    }
+
+    /// Asks for a name for a new cluster in the same place as `id` (an object, which goes in it)
+    /// or inside `id` (a bag, empty).
+    func newCluster(with id: UUID, in trip: Trip, inside: Bool = false) {
+        guard let o = trip.object(id) else { return }
+        clusterDraft = inside && o.isBag ? ClusterDraft(location: .inside(id), members: [])
+            : ClusterDraft(location: o.location, members: [id])
+    }
+
     /// Opens a bag in the packed view.
     func open(_ bagID: UUID, in trip: Trip) {
         mode = .packed
@@ -89,7 +128,7 @@ final class TripUIState {
 
     /// Drops focus entries that no longer exist or are no longer bags.
     func validate(against trip: Trip) {
-        if let s = selection, trip.object(s) == nil { selection = nil }
+        if let s = selection, trip.object(s) == nil && trip.cluster(s) == nil { selection = nil }
         if let f = focus {
             if trip.object(f)?.isBag != true || trip.path(of: f).map(\.id) != focusPath {
                 let path = trip.object(f)?.isBag == true ? trip.path(of: f).map(\.id) : []

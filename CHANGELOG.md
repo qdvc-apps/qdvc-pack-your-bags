@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.4.0
+
+- 17 new things: wired earphones (3.5 mm jack or USB-C), wireless earphones in their case, towels
+  (small, medium or large), baby wet wipes, a coathanger, foreign currency (cash), body lotion,
+  sunscreen, pills, throat lozenges, flip flops, sneakers, baby sneakers, a baby sweater, a baby
+  jacket, sunglasses and a garbage bag (a Level 2 bag, for laundry).
+- Flatlay: bigger labels, and clusters spaced so tall things never hide a label; tall things go to
+  the back. Bags' clusters sit on Checked luggage and Cabin luggage mats ("Travels as" in the
+  inspector, or from the bag's allowance). Bags with things in them become sub-clusters, and named
+  clusters can be made in any bag or place (outline context menu or inspector), with drag and drop.
+- Selection is shared both ways: clicking in 3D unfolds and scrolls the outline to it; selecting in
+  the outline shows a pin over it in 3D. Clicking a bag's or a cluster's platform selects it.
+- Animated transitions: things fly in and out of their bags between views, and suitcases close and
+  stand up, or lie down and open.
+- Shirts can be checkered. The comb's colour can be changed. The weekender is now a duffel, the pram
+  bag a soft protective bag with a pram on it, and the IEC cable has a moulded plug and a figure-8
+  connector.
+- Fixed: things inside a bag no longer have "Not packed yet" at the start of their path.
+
 ## 0.3.0
 
 - New things to pack: a handbag in the style of a Longchamp Le Pliage, a travel router like the

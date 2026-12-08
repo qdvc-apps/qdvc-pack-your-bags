@@ -317,6 +317,113 @@ enum MeshKit {
         return soup.resource()
     }
 
+    /// A tube whose cross-section changes along the path: an ellipse `across` wide (each side,
+    /// horizontally) and `up` high (each side), with flat ends. Shoes and squeeze tubes.
+    /// The path should run roughly level (never straight up).
+    @MainActor
+    static func loft(_ path: [SIMD3<Float>], across: [Float], up: [Float], sides: Int = 16) -> MeshResource? {
+        let n = path.count
+        guard n >= 2, across.count == n, up.count == n else { return nil }
+        var soup = Soup()
+        var rings: [[UInt32]] = []
+        var tangents: [SIMD3<Float>] = []
+        for i in 0..<n {
+            let t = unit(path[min(i + 1, n - 1)] - path[max(i - 1, 0)])
+            tangents.append(t)
+            let side = unit(cross(SIMD3<Float>(0, 1, 0), t))
+            let upward = unit(cross(t, side))
+            let a = max(across[i], 1e-5), u = max(up[i], 1e-5)
+            rings.append((0..<sides).map { s in
+                let ang = Float(s) / Float(sides) * 2 * .pi
+                let offset: SIMD3<Float> = side * (cos(ang) * a) + upward * (sin(ang) * u)
+                let normal: SIMD3<Float> = side * (cos(ang) / a) + upward * (sin(ang) / u)
+                return soup.vertex(path[i] + offset, normal)
+            })
+        }
+        for i in 0..<(n - 1) {
+            let lo = rings[i], hi = rings[i + 1]
+            for s in 0..<sides {
+                let s2 = (s + 1) % sides
+                soup.quad(lo[s], lo[s2], hi[s2], hi[s])
+            }
+        }
+        for (end, sign) in [(0, Float(-1)), (n - 1, Float(1))] {
+            let normal = tangents[end] * sign
+            let centre = soup.vertex(path[end], normal)
+            let ring = rings[end].map { soup.vertex(soup.positions[Int($0)], normal) }
+            for s in 0..<sides {
+                soup.triangle(centre, ring[s], ring[(s + 1) % sides], facing: normal)
+            }
+        }
+        return soup.resource()
+    }
+
+    /// A patch from a centre to a closed ring of points (a shoe's opening, following its curve).
+    @MainActor
+    static func fan(centre: SIMD3<Float>, ring: [SIMD3<Float>], normal: SIMD3<Float> = [0, 1, 0]) -> MeshResource? {
+        guard ring.count >= 3 else { return nil }
+        var soup = Soup()
+        let c = soup.vertex(centre, normal)
+        let ids = ring.map { soup.vertex($0, normal) }
+        for i in ids.indices { soup.triangle(c, ids[i], ids[(i + 1) % ids.count], facing: normal) }
+        return soup.resource()
+    }
+
+    // MARK: Checks (gingham)
+
+    static func inside(_ q: SIMD2<Float>, _ poly: [SIMD2<Float>]) -> Bool {
+        var result = false
+        var j = poly.count - 1
+        for i in poly.indices {
+            let a = poly[i], b = poly[j]
+            if (a.y > q.y) != (b.y > q.y) && q.x < a.x + (q.y - a.y) * (b.x - a.x) / (b.y - a.y) {
+                result.toggle()
+            }
+            j = i
+        }
+        return result
+    }
+
+    /// Gingham over an outline (metres): squares of side `cell` where one stripe crosses
+    /// (`mid`) or two do (`dark`), kept only where a whole square fits `margin` inside the edge.
+    /// Each square is (minX, minZ, maxX, maxZ).
+    static func checkCells(_ outline: [SIMD2<Float>], cell: Float, margin: Float) -> (mid: [SIMD4<Float>], dark: [SIMD4<Float>]) {
+        var p = dedupe(outline)
+        guard p.count >= 3, cell > 0 else { return ([], []) }
+        if signedArea(p) < 0 { p.reverse() }
+        let edge = inset(p, vertexNormals(p), by: margin)
+        let xs = edge.map(\.x), zs = edge.map(\.y)
+        guard let x0 = xs.min(), let x1 = xs.max(), let z0 = zs.min(), let z1 = zs.max() else { return ([], []) }
+        var mid: [SIMD4<Float>] = [], dark: [SIMD4<Float>] = []
+        let i0 = Int((x0 / cell).rounded(.down)) - 1, i1 = Int((x1 / cell).rounded(.up)) + 1
+        let j0 = Int((z0 / cell).rounded(.down)) - 1, j1 = Int((z1 / cell).rounded(.up)) + 1
+        for i in i0...i1 {
+            for j in j0...j1 {
+                let across = i % 2 == 0, along = j % 2 == 0
+                guard across || along else { continue }
+                let r = SIMD4<Float>(Float(i) * cell, Float(j) * cell, Float(i + 1) * cell, Float(j + 1) * cell)
+                let corners: [SIMD2<Float>] = [[r.x, r.y], [r.z, r.y], [r.z, r.w], [r.x, r.w]]
+                guard corners.allSatisfy({ inside($0, edge) }) else { continue }
+                if across && along { dark.append(r) } else { mid.append(r) }
+            }
+        }
+        return (mid, dark)
+    }
+
+    /// Flat squares facing up at height `y`.
+    @MainActor
+    static func tiles(_ rects: [SIMD4<Float>], y: Float) -> MeshResource? {
+        guard !rects.isEmpty else { return nil }
+        var soup = Soup()
+        let up = SIMD3<Float>(0, 1, 0)
+        for r in rects {
+            let a = soup.vertex([r.x, y, r.y], up), b = soup.vertex([r.z, y, r.y], up)
+            let c = soup.vertex([r.z, y, r.w], up), d = soup.vertex([r.x, y, r.w], up)
+            soup.quad(a, b, c, d)
+        }
+        return soup.resource()
+    }
+
     // MARK: Lathe
 
     /// A shape turned about the y-axis from a profile of (radius, y) points, bottom to top.

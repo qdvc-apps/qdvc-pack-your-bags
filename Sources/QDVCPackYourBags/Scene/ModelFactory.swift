@@ -141,6 +141,39 @@ final class Builder {
         tube(pts, radius: r, colour, closed: true, smooth: false, rough: rough, metal: metal)
     }
 
+    /// A tube whose cross-section changes along the path (cm): `across` each side, `up` each side.
+    func loft(_ path: [SIMD3<Float>], across: [Float], up: [Float], _ colour: String, rough: Float = 0.7) {
+        guard let mesh = MeshKit.loft(path.map { $0 / 100 }, across: across.map { $0 / 100 },
+                                      up: up.map { $0 / 100 }) else { return }
+        add(mesh, Builder.soft(colour, roughness: rough), at: [0, 0, 0])
+    }
+
+    /// A patch from a centre to a ring of points (cm).
+    func fan(centre: SIMD3<Float>, ring: [SIMD3<Float>], _ colour: String, rough: Float = 0.8) {
+        guard let mesh = MeshKit.fan(centre: centre / 100, ring: ring.map { $0 / 100 }) else { return }
+        add(mesh, Builder.soft(colour, roughness: rough), at: [0, 0, 0])
+    }
+
+    /// Gingham on the top of a garment lying flat: the same outline as its `extrude` (cm, rounded
+    /// `smooth` times), squares of `cell` cm, `margin` cm in from the edge, at height `y` cm.
+    func check(_ outline: [SIMD2<Float>], smooth: Int = 2, cell: Float, margin: Float, y: Float, mid: String,
+               dark: String) {
+        let pts = MeshKit.rounded(outline.map { $0 / 100 }, iterations: smooth)
+        let cells = MeshKit.checkCells(pts, cell: cell / 100, margin: margin / 100)
+        if let m = MeshKit.tiles(cells.mid, y: y / 100) { add(m, Builder.soft(mid, roughness: 0.9), at: [0, 0, 0]) }
+        if let d = MeshKit.tiles(cells.dark, y: (y + 0.025) / 100) { add(d, Builder.soft(dark, roughness: 0.9), at: [0, 0, 0]) }
+    }
+
+    /// Adds another builder's parts under a pivot entity (named, positioned in cm), so they can
+    /// be turned together: a suitcase's lid on its hinge.
+    func attach(_ other: Builder, pivotNamed name: String, at p: SIMD3<Float>) {
+        let pivot = Entity()
+        pivot.name = name
+        pivot.position = p / 100
+        pivot.addChild(other.root)
+        root.addChild(pivot)
+    }
+
     /// Turns the y-axis onto `axis`.
     static func axisRotation(_ axis: Axis) -> simd_quatf? {
         switch axis {
@@ -191,24 +224,7 @@ enum ModelFactory {
                 }
             }
         case .weekender:
-            // A duffel: a barrel-shaped body seen from the end, extruded along its length.
-            let profile: [SIMD2<Float>] = [[-13, 0], [13, 0], [12.5, 17], [8, 27], [0, 30], [-8, 27], [-12.5, 17]]
-            b.extrude(profile, thickness: w - 4, bevel: 4, plane: .zy, c)
-            let endPanel: [SIMD2<Float>] = profile.map { SIMD2<Float>($0.x * 1.03, $0.y * 1.03 - 0.3) }
-            for side in [-1, 1] as [Float] {
-                b.extrude(endPanel, thickness: 3, bevel: 1.2, plane: .zy, at: [side * (w / 2 - 1.5), 0, 0], Hex.shade(c, 0.78))
-            }
-            b.box(w - 6, 1.2, 25, at: 0, 0.6, 0, Hex.shade(c, 0.7), r: 0.5)
-            b.tube([[-(w / 2 - 4), 30.2, 0], [w / 2 - 4, 30.2, 0]], radius: 0.45, "#3B3F4A", smooth: false)
-            for x in [-14, 14] as [Float] { b.box(1, 0.8, 2.4, at: x, 30.6, 1, metal, r: 0.2, metal: true) }
-            for side in [-1, 1] as [Float] {
-                let handle: [SIMD3<Float>] = [[-9, 21, side * 11], [-8.5, 28, side * 8.5], [-5.5, 35, side * 4.5],
-                                              [0, 37, side * 3], [5.5, 35, side * 4.5], [8.5, 28, side * 8.5],
-                                              [9, 21, side * 11]]
-                b.tube(handle, radius: 0.9, Hex.shade(c, 0.6), rough: 0.5)
-                for x in [-9, 9] as [Float] { b.box(3, 3.6, 0.7, at: x, 21, side * 11.2, Hex.shade(c, 0.6), r: 0.3) }
-            }
-            b.box(5, 2.6, 8, at: 0, 37.2, 0, Hex.shade(c, 0.6), r: 1)
+            weekender(b, width: w, depth: dp, height: h, colour: c)
         case .backpack:
             let body: [SIMD2<Float>] = [[-15, 0], [15, 0], [15, 32], [13, 40], [7, 44.5], [0, 45], [-7, 44.5],
                                         [-13, 40], [-15, 32]]
@@ -228,12 +244,7 @@ enum ModelFactory {
             b.strap([[-3, 44.6, -2], [-2.5, 48, -2], [0, 49, -2], [2.5, 48, -2], [3, 44.6, -2]], halfN: 1.1,
                     halfB: 0.2, facing: [0, 0, 1], Hex.shade(c, 0.7))
         case .pramBag:
-            b.box(w, h, dp, at: 0, h / 2, 0, c, r: 4)
-            b.box(w * 0.92, 0.5, 1, at: 0, h + 0.1, 0, "#B0B7BF")
-            let strap = Hex.shade(c, 0.6)
-            b.box(w * 0.5, 1.4, 2.6, at: 0, h + 6, 0, strap, r: 0.6)
-            b.box(1.8, 7, 2.6, at: -w * 0.25, h + 2.8, 0, strap, r: 0.6)
-            b.box(1.8, 7, 2.6, at: w * 0.25, h + 2.8, 0, strap, r: 0.6)
+            pramBag(b, width: w, depth: dp, height: h, colour: c)
         case .slingBag:
             // A half-moon body with a zipped front pocket, D-rings at the tips and a webbing strap.
             let body: [SIMD2<Float>] = [[-15, 10.5], [-8, 13], [0, 13.5], [8, 13], [15, 10.5], [16.5, 9.5], [16.5, 9.5],
@@ -287,6 +298,18 @@ enum ModelFactory {
             b.box(w + 0.2, h + 0.3, 1, at: 0, h / 2, dp * 0.3, Hex.shade(c, 0.6), r: 0.3)
             b.box(w * 0.4, 0.1, dp * 0.15, at: -w * 0.15, h + 0.05, -dp * 0.15, "#FFFFFF")
 
+        case .garbageBag:
+            // Folded flat, glossy, with its drawstring ties.
+            b.extrude([[-w / 2, -dp / 2], [w / 2, -dp / 2], [w / 2, dp / 2], [-w / 2, dp / 2]], thickness: h, bevel: 1.1,
+                      plane: .xz, c, rough: 0.25)
+            for z in [-dp * 0.15, dp * 0.18] { b.box(w - 1, 0.05, 0.25, at: 0, h + 0.02, z, Hex.shade(c, 1.35)) }
+            for sx in [-1, 1] as [Float] {
+                let tie: [SIMD3<Float>] = [[sx * 1.0, h - 0.4, -dp / 2 + 0.2], [sx * 2.6, h - 0.3, -dp / 2 - 2.4],
+                                           [sx * 1.2, h - 0.2, -dp / 2 - 4.0], [sx * 0.2, h - 0.3, -dp / 2 - 2.0],
+                                           [sx * 0.6, h - 0.4, -dp / 2]]
+                b.tube(tie, radius: 0.22, "#E85D5D", closed: true)
+            }
+
         // MARK: Clothing
         case .trousers:
             let shape: [SIMD2<Float>] = [[-15, -26], [15, -26], [16, -12], [13.5, 26], [2.4, 26], [0, -5], [-2.4, 26],
@@ -304,18 +327,25 @@ enum ModelFactory {
             b.cylinder(0.4, radius: 0.7, at: 0, 2.7, -24.6, metal, rough: 0.3, metal: true)
         case .shirt:
             // Folded, as in a shop: the front panel with collar, placket, buttons and a chest pocket.
-            b.extrude([[-13, -16], [0, -16], [13, -16], [13, 0], [13, 16], [0, 16], [-13, 16], [-13, 0]],
-                      thickness: 2.6, bevel: 1.1, plane: .xz, c)
+            // Checkered shirts are gingham: white, the colour, and a mix where the stripes cross.
+            let checked = o.options.pattern == .checkered
+            let body = checked ? Hex.mix("#FFFFFF", c, 0.16) : c
+            let trim = checked ? c : Hex.shade(c, 0.92)
+            let panel: [SIMD2<Float>] = [[-13, -16], [0, -16], [13, -16], [13, 0], [13, 16], [0, 16], [-13, 16], [-13, 0]]
+            b.extrude(panel, thickness: 2.6, bevel: 1.1, plane: .xz, body)
+            if checked {
+                b.check(panel, cell: 2, margin: 1.3, y: 2.64, mid: Hex.mix("#FFFFFF", c, 0.55), dark: c)
+            }
             b.extrude([[-5.5, -16], [5.5, -16], [5, -14.4], [-5, -14.4]], thickness: 3, bevel: 0.5, plane: .xz,
-                      Hex.shade(c, 0.92), smooth: 1)
+                      trim, smooth: 1)
             for side in [-1, 1] as [Float] {
                 let wing: [SIMD2<Float>] = [[0, -13.6], [side * -5.6, -16.2], [side * -6.8, -13], [side * -2.8, -9.4]]
                 b.extrude(wing, thickness: 3.3, bevel: 0.5, plane: .xz, "#FFFFFF", smooth: 1)
             }
-            b.box(1.8, 0.2, 23, at: 0, 2.65, 2.5, Hex.shade(c, 0.92))
+            b.box(1.8, 0.2, 23, at: 0, 2.65, 2.5, checked ? body : trim)
             for z in [-6, 0, 6, 12] as [Float] { b.cylinder(0.3, radius: 0.55, at: 0, 2.8, z, "#FFFFFF") }
             b.extrude([[4, -8], [9, -8], [9, -3], [6.5, -2], [4, -3]], thickness: 2.8, bevel: 0.3, plane: .xz,
-                      Hex.shade(c, 0.95), smooth: 0)
+                      checked ? Hex.mix("#FFFFFF", c, 0.55) : Hex.shade(c, 0.95), smooth: 0)
         case .underwear:
             // Briefs: waistband, scooped leg openings with binding, and a little bow.
             let shape: [SIMD2<Float>] = [[-9, -7.5], [9, -7.5], [9, -4.2], [7.6, -2.2], [5.6, 0.2], [3.8, 3.0],
@@ -380,20 +410,42 @@ enum ModelFactory {
             part(0, -1.6, 3.7, 0.5)
         case .outerwear:
             outerwear(b, coat: (o.options.outerwear ?? .jacket) == .coat, colour: c)
+        case .flipFlops:
+            // A pair: two-tone soles and Y straps from the toe post.
+            let sole: [SIMD2<Float>] = [[0.6, -13], [2.6, -12.4], [4.0, -10.4], [4.6, -7], [4.2, -3], [3.6, 1], [3.8, 5],
+                                        [3.9, 9], [3.2, 12], [1.2, 13.3], [-1.2, 13.3], [-3.2, 12], [-3.7, 9], [-3.6, 5],
+                                        [-3.6, 1], [-4.0, -3], [-4.4, -7], [-4.2, -10.4], [-3.2, -12.4], [-1.4, -13.2]]
+            for (m, dx) in [(Float(1), Float(5.4)), (Float(-1), Float(-5.4))] {
+                let outline = sole.map { SIMD2<Float>($0.x * m + dx, $0.y) }
+                b.extrude(outline, thickness: 0.8, bevel: 0.35, plane: .xz, Hex.shade(c, 0.8), rough: 0.7)
+                b.extrude(outline, thickness: 0.9, bevel: 0.4, plane: .xz, at: [0, 0.7, 0], Hex.mix(c, "#FFFFFF", 0.55),
+                          rough: 0.8)
+                let post = SIMD3<Float>(-1.2 * m + dx, 1.6, -8.4)
+                for side in [-1, 1] as [Float] {
+                    let strap: [SIMD3<Float>] = [post, [dx - 1.2 * m + side * 1.4, 3.2, -6.8], [dx + side * 3.0, 3.6, -3.4],
+                                                 [dx + side * 3.9, 2.6, -0.4], [dx + side * 4.1, 1.6, 0.8]]
+                    b.strap(strap, halfN: 0.55, halfB: 0.3, facing: [0, 1, 0], c, rough: 0.5)
+                }
+                b.cylinder(0.6, radius: 0.55, at: post.x, 2.0, post.z, c)
+            }
+        case .sneakers:
+            shoe(b, colour: c, mirror: 1, dx: 5.6, scale: 1, baby: false)
+            shoe(b, colour: c, mirror: -1, dx: -5.6, scale: 1, baby: false)
         // MARK: Electronics
         case .laptop:
             b.box(w, h, dp, at: 0, h / 2, 0, c, r: 0.6, rough: 0.35, metal: true)
             b.cylinder(0.05, radius: 1.5, at: 0, h, 0, Hex.shade(c, 1.1), rough: 0.2, metal: true)
             b.box(w * 0.9, 0.3, 0.5, at: 0, h * 0.5, -dp / 2, Hex.shade(c, 0.75))
         case .iecCable:
+            // Coiled, with a slim moulded plug at the wall end and a figure-8 (C7) connector at the other.
             let wire: Float = 0.35
-            let coilPath = coil(centre: [-3, 0, 0], radius: 4.3, wire: wire)
+            let coilPath = coil(centre: [-1, 0, 0], radius: 4.0, wire: wire)
             b.tube(coilPath, radius: wire, c, smooth: false)
             let start = coilPath[0], end = coilPath[coilPath.count - 1]
-            b.tube([end, [end.x + 2, wire, end.z + 1.2], [3.2, wire, 2.2]], radius: wire, c)
-            plugHead(b, o.options.plugType, at: 5.2, z: 2.2, body: c)
-            b.tube([start, [start.x - 2, wire, start.z - 1.5], [-7.8, wire, -2.2]], radius: wire, c)
-            b.box(2.6, 1.4, 2, at: -9, 0.7, -2.2, c, r: 0.6)
+            b.tube([end, [end.x + 1.6, wire, end.z + 1.2], [3.6, wire, 2.6]], radius: wire, c)
+            mouldedPlug(b, o.options.plugType, at: [3.4, 0.9, 2.6], colour: c)
+            b.tube([start, [start.x - 1.4, wire, start.z - 1.2], [-6.4, wire, -2.4]], radius: wire, c)
+            figureEight(b, at: [-6.2, 0, -2.4], colour: c)
         case .usbCCable:
             let wire: Float = 0.22
             let coilPath = coil(centre: [0, 0, 0], radius: 3.2, wire: wire)
@@ -456,6 +508,38 @@ enum ModelFactory {
             b.cylinder(0.06, radius: 0.3, at: 2.8, h + 0.04, 4.6, "#4FC3F7", rough: 0.2)
             b.box(1.0, 0.35, 0.12, at: 0, h / 2, dp / 2 + 0.02, "#22262C", r: 0.1)
 
+        case .wiredEarphones:
+            // Two buds on a Y cable, loosely looped, ending in a 3.5 mm jack or a USB-C plug.
+            let ox: Float = -1.5
+            for sx in [-1, 1] as [Float] {
+                b.sphere(0.95, at: sx * 2.3 + ox, 0.95, -3.8, c)
+                b.tube([[sx * 2.3 + ox, 0.45, -3.2], [sx * 2.15 + ox, 0.45, -1.8], [sx * 2.0 + ox, 0.45, -0.8]],
+                       radius: 0.42, c, smooth: false, rough: 0.35)
+                b.tube([[sx * 2.0 + ox, 0.15, -0.6], [sx * 1.6 + ox, 0.12, 0.4], [sx * 0.5 + ox, 0.12, 1.2], [ox, 0.12, 1.5]],
+                       radius: 0.1, c)
+            }
+            b.cylinder(0.9, radius: 0.3, at: ox, 0.3, 1.7, c, axis: .z)
+            let cable: [SIMD3<Float>] = [[0, 0.12, 2.2], [0.2, 0.12, 3.6], [-1.6, 0.12, 4.6], [-3.2, 0.12, 3.6],
+                                         [-2.6, 0.12, 1.8], [-0.6, 0.12, 2.6], [1.2, 0.12, 4.2], [2.4, 0.12, 4.6],
+                                         [3.2, 0.12, 4.5]]
+            b.tube(cable.map { $0 + SIMD3<Float>(ox, 0, 0) }, radius: 0.1, c)
+            if (o.options.earphoneConnector ?? .jack35) == .usbC {
+                b.box(1.7, 0.55, 0.95, at: 4.1 + ox, 0.3, 4.5, c, r: 0.25)
+                b.box(0.75, 0.28, 0.62, at: 5.3 + ox, 0.3, 4.5, metal, r: 0.12, rough: 0.3, metal: true)
+            } else {
+                b.lathe([[0.38, 0], [0.42, 0.3], [0.42, 1.6], [0.3, 1.9], [0, 1.9]], at: [3.2 + ox, 0.42, 4.5], axis: .x, c)
+                b.lathe([[0.18, 0], [0.18, 1.3], [0.12, 1.45], [0, 1.5]], at: [5.1 + ox, 0.42, 4.5], axis: .x, metal,
+                        rough: 0.25, metal: true)
+                for x in [5.7, 6.1] as [Float] { b.cylinder(0.06, radius: 0.19, at: x + ox, 0.42, 4.5, "#2B2F36", axis: .x) }
+            }
+        case .wirelessEarphones:
+            // The charging case lying on its back: the lid's seam and the status light.
+            b.extrude([[-3.05, -2.3], [3.05, -2.3], [3.05, 2.3], [-3.05, 2.3]], thickness: 2.2, bevel: 1.05, plane: .xz, c,
+                      smooth: 3, rough: 0.25)
+            b.tube([[-3.0, 0.5, -0.9], [-3.0, 1.5, -0.9], [-2.4, 2.22, -0.9], [2.4, 2.22, -0.9], [3.0, 1.5, -0.9],
+                    [3.0, 0.5, -0.9]], radius: 0.035, "#B9BEC6", smooth: false)
+            b.cylinder(0.05, radius: 0.14, at: 0, 2.22, 0.9, "#4CD964", rough: 0.2)
+
         // MARK: Baby
         case .travelPram:
             travelPram(b, canopy: c)
@@ -492,9 +576,14 @@ enum ModelFactory {
                 b.tube([[0, 1.8, -13.6], [side * 1.2, 1.8, -12.2], [side * 1.6, 1.8, -9.8]], radius: 0.18, "#FFFFFF")
             }
         case .babyShirt:
+            let checked = o.options.pattern == .checkered
             let half: [SIMD2<Float>] = [[0, -10.5], [3.5, -13], [6.5, -12.5], [13.5, -7.5], [11, -2.5], [8.2, -4.5],
                                         [8.5, 12.5]]
-            b.extrude(mirrored(half), thickness: 1.3, bevel: 0.55, plane: .xz, c)
+            let outline = mirrored(half)
+            b.extrude(outline, thickness: 1.3, bevel: 0.55, plane: .xz, checked ? Hex.mix("#FFFFFF", c, 0.16) : c)
+            if checked {
+                b.check(outline, cell: 1.4, margin: 0.75, y: 1.34, mid: Hex.mix("#FFFFFF", c, 0.55), dark: c)
+            }
             let neck: [SIMD2<Float>] = [[-3.5, -13], [0, -10.5], [3.5, -13], [4.1, -11.9], [0, -9.2], [-4.1, -11.9]]
             b.extrude(neck, thickness: 1.55, bevel: 0.4, plane: .xz, Hex.shade(c, 0.85), smooth: 1)
             let heart: [SIMD2<Float>] = [[0, 4.2], [-2.6, 1.6], [-2.8, 0.2], [-1.6, -0.8], [0, 0.2], [1.6, -0.8],
@@ -523,6 +612,69 @@ enum ModelFactory {
             }
             b.strap([[-4, 20, 0], [-3.5, 23.5, 0], [0, 24.5, 0], [3.5, 23.5, 0], [4, 20, 0]], halfN: 1.2, halfB: 0.12,
                     facing: [0, 0, 1], pack, rough: 0.5)
+
+        case .babySweater:
+            // Knitted: ribbed cuffs, hem and neck, and two cables down the front.
+            let half: [SIMD2<Float>] = [[0, -11.2], [3.6, -13], [7.2, -12.6], [17.8, -1.6], [15.8, 1.2], [9.6, -5.0],
+                                        [9.8, 11], [9.6, 13]]
+            b.extrude(mirrored(half), thickness: 2.0, bevel: 0.9, plane: .xz, c, rough: 0.95)
+            let rib = Hex.shade(c, 0.85)
+            b.extrude([[-9.8, 10.8], [9.8, 10.8], [9.6, 13], [-9.6, 13]], thickness: 2.3, bevel: 0.5, plane: .xz, rib,
+                      smooth: 1, rough: 0.95)
+            for sx in [-1, 1] as [Float] {
+                let cuff: [SIMD2<Float>] = [[sx * 17.8, -1.6], [sx * 15.8, 1.2], [sx * 14.6, 0.0], [sx * 16.6, -2.8]]
+                b.extrude(cuff, thickness: 2.3, bevel: 0.4, plane: .xz, rib, smooth: 1, rough: 0.95)
+                let cablePath: [SIMD3<Float>] = (0..<18).map { k -> SIMD3<Float> in
+                    SIMD3<Float>(sx * 3.6 + 0.6 * sin(Float(k) * .pi / 2), 2.05, -8 + Float(k))
+                }
+                b.tube(cablePath, radius: 0.28, rib, rough: 0.95)
+            }
+            let neck: [SIMD2<Float>] = [[-3.6, -13], [0, -11.2], [3.6, -13], [4.3, -11.8], [0, -9.8], [-4.3, -11.8]]
+            b.extrude(neck, thickness: 2.3, bevel: 0.4, plane: .xz, rib, smooth: 1, rough: 0.95)
+            for i in 0..<12 {
+                b.box(0.12, 0.05, 2.0, at: -8.5 + 17 * Float(i) / 11, 2.32, 11.9, Hex.shade(c, 0.72))
+            }
+        case .babyJacket:
+            // A little puffer with a hood (fleece-lined), quilting seams and a zip.
+            let dz: Float = 2.8
+            func shifted(_ pts: [SIMD2<Float>]) -> [SIMD2<Float>] { pts.map { SIMD2<Float>($0.x, $0.y + dz) } }
+            let half: [SIMD2<Float>] = [[0, -11], [4.5, -12.6], [8, -12], [19, -2.6], [17, 0.9], [10.2, -5], [10.4, 13.2],
+                                        [10, 14.6]]
+            b.extrude(shifted(mirrored(half)), thickness: 3.2, bevel: 1.4, plane: .xz, c, rough: 0.5)
+            let hood: [SIMD2<Float>] = [[-6.6, -11.4], [-7.4, -15], [-5.4, -18.6], [0, -20.2], [5.4, -18.6], [7.4, -15],
+                                        [6.6, -11.4]]
+            b.extrude(shifted(hood), thickness: 2.8, bevel: 1.2, plane: .xz, Hex.shade(c, 0.92), rough: 0.5)
+            let lining = hood.map { SIMD2<Float>($0.x * 0.62, ($0.y + 12.6) * 0.62 - 12.6) }
+            b.extrude(shifted(lining), thickness: 2.95, bevel: 0.6, plane: .xz, "#F4E6D8", rough: 0.95)
+            let seam = Hex.shade(c, 0.78)
+            for z in [-6, -1, 4, 9] as [Float] {
+                b.tube([[-9.9, 3.22, z + dz], [9.9, 3.22, z + dz]], radius: 0.13, seam, smooth: false)
+            }
+            for sx in [-1, 1] as [Float] {
+                for k in [0.45, 0.75] as [Float] {
+                    let a = SIMD2<Float>(10.2, -5) + (SIMD2<Float>(19, -2.6) - SIMD2<Float>(10.2, -5)) * k
+                    let e = SIMD2<Float>(8, -12) + (SIMD2<Float>(17, 0.9) - SIMD2<Float>(8, -12)) * k
+                    b.tube([[sx * a.x, 3.0, a.y + dz], [sx * (a.x + e.x) / 2, 3.2, (a.y + e.y) / 2 + dz]], radius: 0.12,
+                           seam, smooth: false)
+                }
+            }
+            b.tube([[0, 3.4, -11 + dz], [0, 3.4, 14.4 + dz]], radius: 0.2, "#3B3F4A", smooth: false)
+            b.box(0.9, 0.5, 2.2, at: 0.8, 3.6, -9.4 + dz, metal, r: 0.2, rough: 0.3, metal: true)
+        case .babySneakers:
+            shoe(b, colour: c, mirror: 1, dx: 3.1, scale: 0.44, baby: true)
+            shoe(b, colour: c, mirror: -1, dx: -3.1, scale: 0.44, baby: true)
+        case .babyWipes:
+            // A soft pack with a flip lid.
+            b.extrude([[-w / 2, -dp / 2], [w / 2, -dp / 2], [w / 2, dp / 2], [-w / 2, dp / 2]], thickness: h, bevel: 2.2,
+                      plane: .xz, "#F7F8FA", smooth: 3, rough: 0.55)
+            b.extrude([[-4.6, -2.9], [4.6, -2.9], [4.6, 2.9], [-4.6, 2.9]], thickness: 0.6, bevel: 0.25, plane: .xz,
+                      at: [0, h - 0.15, 0], c, smooth: 3, rough: 0.4)
+            b.box(1.8, 0.4, 0.6, at: 0, h + 0.5, 3.0, Hex.shade(c, 0.8), r: 0.15)
+            let drop: [SIMD2<Float>] = [[0, -1.4], [0.9, 0.1], [0.8, 0.9], [0, 1.3], [-0.8, 0.9], [-0.9, 0.1]]
+            for x in [-6.6, 6.6] as [Float] {
+                b.extrude(drop.map { $0 + SIMD2<Float>(x, 0) }, thickness: 0.2, bevel: 0.05, plane: .xz,
+                          at: [0, h - 0.08, 0], c)
+            }
 
         // MARK: Gifts
         case .giftBoxed:
@@ -656,6 +808,93 @@ enum ModelFactory {
                     closed: true)
             b.box(1.2, 0.8, 3.2, at: dx + 16.8, 0.4, 0, metal, r: 0.2, metal: true)
 
+        case .coatHanger:
+            // Lying flat: the shoulders, the bar and the metal hook.
+            let shoulders: [SIMD3<Float>] = [[-20.6, 0.6, 9.4], [-14, 0.6, 4.6], [-7, 0.6, -1.4], [-2, 0.6, -4.2],
+                                             [0, 0.6, -4.6], [2, 0.6, -4.2], [7, 0.6, -1.4], [14, 0.6, 4.6],
+                                             [20.6, 0.6, 9.4]]
+            b.strap(shoulders, halfN: 0.95, halfB: 0.6, facing: [0, 1, 0], c, rough: 0.4)
+            b.tube([[-20.6, 0.45, 9.6], [20.6, 0.45, 9.6]], radius: 0.45, c, smooth: false, rough: 0.4)
+            b.cylinder(1.2, radius: 0.9, at: 0, 0.6, -4.8, c, rough: 0.4)
+            b.tube([[0, 0.3, -5.2], [0, 0.3, -7.4], [0.3, 0.3, -9.0], [1.5, 0.3, -10.2], [3.0, 0.3, -10.1], [3.7, 0.3, -9.0],
+                    [3.4, 0.3, -7.9]], radius: 0.24, metal, rough: 0.3, metal: true)
+        case .sunglasses:
+            // Folded, lying on their lenses' backs: dark lenses, the frame in its colour.
+            let lens: [SIMD2<Float>] = [[-2.7, -1.6], [2.7, -1.9], [2.9, -0.4], [2.3, 1.7], [0.4, 2.1], [-2.2, 1.8],
+                                        [-2.9, 0.2]]
+            for sx in [-1, 1] as [Float] {
+                var outline = lens.map { SIMD2<Float>($0.x * sx + sx * 3.4, $0.y - 0.4) }
+                if sx < 0 { outline.reverse() }
+                b.extrude(outline, thickness: 0.2, bevel: 0.05, plane: .xz, at: [0, 0.2, 0], "#2A2E35", rough: 0.1)
+                let rim = MeshKit.rounded(outline, iterations: 2).map { SIMD3<Float>($0.x, 0.32, $0.y) }
+                b.tube(rim, radius: 0.3, c, closed: true, smooth: false, rough: 0.4)
+            }
+            b.tube([[-0.9, 0.5, -1.9], [0, 0.9, -2.2], [0.9, 0.5, -1.9]], radius: 0.26, c, rough: 0.4)
+            for (y, z) in [(Float(0.95), Float(1.6)), (Float(1.6), Float(2.1))] {
+                b.tube([[-6.4, 0.45, -1.4], [-6.7, y, 0.4], [-5.6, y, z], [5.6, y, z], [6.7, y, 0.4], [6.4, 0.45, -1.4]],
+                       radius: 0.26, c, rough: 0.4)
+            }
+
+        // MARK: Toiletries and health (more)
+        case .bodyLotion:
+            // A pump bottle lying down, with a label band.
+            let start = SIMD3<Float>(0, 3.0, -11.2)
+            b.lathe([[0, 0], [2.7, 0], [2.95, 0.5], [3.0, 1.2], [3.0, 13.4], [2.6, 14.6], [1.6, 15.2], [1.3, 15.4],
+                     [1.3, 16.4], [0, 16.4]], at: start, axis: .z, c, rough: 0.4)
+            b.lathe([[3.03, 3], [3.03, 10.4]], at: start, axis: .z, "#FFFFFF", caps: false)
+            b.lathe([[3.06, 5.4], [3.06, 6.0]], at: start, axis: .z, Hex.shade(c, 0.7), caps: false)
+            b.lathe([[0, 16.2], [1.55, 16.2], [1.55, 17.8], [0.6, 17.9], [0, 17.9]], at: start, axis: .z, "#FFFFFF",
+                    rough: 0.4)
+            b.lathe([[0, 17.8], [0.45, 17.8], [0.45, 19.6], [0, 19.6]], at: start, axis: .z, "#FFFFFF", rough: 0.4)
+            b.box(1.6, 1.7, 2.6, at: 0, 3.0, 8.9, "#FFFFFF", r: 0.4)
+            b.box(0.7, 0.7, 1.4, at: 0, 3.7, 10.4, "#FFFFFF", r: 0.25)
+        case .sunscreen:
+            // A squeeze tube lying down: crimped end, flip cap, and a little sun.
+            let zs: [Float] = (0..<24).map { -9 + 14.6 * Float($0) / 23 }
+            let across = zs.map { interp($0, [-9, -7, -3, 2, 4.6, 5.6], [2.8, 2.75, 2.6, 2.2, 1.7, 1.5]) }
+            let up = zs.map { interp($0, [-9, -8.4, -6, -2, 2, 4.6, 5.6], [0.2, 0.6, 1.25, 1.5, 1.55, 1.55, 1.5]) }
+            let path = zs.indices.map { SIMD3<Float>(0, max(up[$0], 0.2), zs[$0]) }
+            b.loft(path, across: across, up: up, c, rough: 0.45)
+            b.box(5.8, 0.35, 1.1, at: 0, 0.25, -9.1, Hex.shade(c, 0.85), r: 0.12)
+            b.lathe([[0, 0], [1.75, 0], [1.8, 0.3], [1.8, 3.2], [1.6, 3.5], [0, 3.5]], at: [0, 1.55, 5.4], axis: .z,
+                    "#FFFFFF", rough: 0.4)
+            let sun = "#FFE066"
+            b.cylinder(0.05, radius: 1.0, at: 0, 3.05, -2.5, sun)
+            for k in 0..<8 {
+                let a = Float(k) * .pi / 4
+                b.box(0.75, 0.05, 0.22, at: cos(a) * 1.55, 3.02, -2.5 + sin(a) * 1.55, sun, yaw: -a)
+            }
+        case .towel:
+            // Folded in three, with stripes near one end.
+            let layer = h / 3
+            let outline: [SIMD2<Float>] = [[-w / 2, -dp / 2], [w / 2, -dp / 2], [w / 2, dp / 2], [-w / 2, dp / 2]]
+            for k in 0..<3 {
+                let sc: Float = 1 - 0.012 * Float(k)
+                b.extrude(outline.map { $0 * sc }, thickness: layer, bevel: layer * 0.48, plane: .xz,
+                          at: [0, Float(k) * layer * 0.97, 0], Hex.shade(c, 1 - 0.04 * Double(2 - k)), rough: 0.95)
+            }
+            let stripes: [(Float, String)] = [(dp / 2 - 3.2, "#FFFFFF"), (dp / 2 - 4.6, Hex.shade(c, 0.7)),
+                                              (dp / 2 - 6.0, "#FFFFFF")]
+            for (z, colour) in stripes { b.box(w - 2.6, 0.12, 0.8, at: 0, h * 0.98, z, colour) }
+        case .pills:
+            // A blister strip of ten, under clear bubbles.
+            b.box(w, 0.15, dp, at: 0, 0.075, 0, "#D9DEE5", r: 0.05, rough: 0.35, metal: true)
+            b.box(w, 0.02, 0.08, at: 0, 0.16, 0, "#9AA3AE")
+            for i in 0..<5 {
+                for j in 0..<2 {
+                    let x: Float = -3.8 + Float(i) * 1.9, z: Float = -1.25 + Float(j) * 2.5
+                    b.cylinder(0.35, radius: 0.55, at: x, 0.33, z, c, rough: 0.5)
+                    b.clearBox(1.45, 0.75, 1.45, at: x, 0.45, z, "#E8F0F8", opacity: 0.35, r: 0.36)
+                }
+            }
+        case .throatLozenges:
+            b.box(w, h, dp, at: 0, h / 2, 0, c, r: 0.3)
+            b.box(w + 0.05, 0.05, 1.6, at: 0, h + 0.01, -1.8, "#FFFFFF")
+            for x in [-2.6, 0, 2.6] as [Float] {
+                b.cylinder(0.12, radius: 0.95, at: x, h + 0.06, 1.0, "#FFD166")
+                b.cylinder(0.14, radius: 0.5, at: x, h + 0.08, 1.0, "#FFE9A8")
+            }
+
         // MARK: Documents
         case .passport:
             b.box(w, h, dp, at: 0, h / 2, 0, c, r: 0.4)
@@ -673,6 +912,24 @@ enum ModelFactory {
             b.box(w, h, dp, at: 0, h / 2, 0, c)
             b.lines(count: 10, width: w * 0.8, top: h + 0.02, fromZ: -dp / 2 + dp * 0.12, spacing: dp * 0.08, "#A8B3C2")
 
+        case .foreignCurrency:
+            // Three banknotes fanned out, held by a paper band, and a few coins.
+            let notes: [(colour: String, yaw: Float, x: Float, z: Float)] = [("#A9C8EE", 0.18, -1.8, -0.4),
+                                                                              ("#F2C6A0", 0.08, -1.2, 0.2),
+                                                                              ("#B5D6A7", -0.04, -0.6, 0.5)]
+            for (k, n) in notes.enumerated() {
+                let y: Float = 0.06 + Float(k) * 0.14
+                b.box(15, 0.12, 7, at: n.x, y, n.z, n.colour, yaw: n.yaw)
+                b.box(13.4, 0.13, 5.4, at: n.x, y + 0.005, n.z, Hex.mix(n.colour, "#FFFFFF", 0.35), yaw: n.yaw)
+                b.cylinder(0.14, radius: 1.2, at: n.x + 3.6 * cos(n.yaw), y + 0.02, n.z - 3.6 * sin(n.yaw),
+                           Hex.shade(n.colour, 0.8))
+            }
+            b.box(1.8, 0.6, 7.4, at: -4.2, 0.32, 0.4, "#FFFFFF", yaw: -0.04)
+            let coins: [SIMD2<Float>] = [[6.8, -2.4], [7.0, 1.6], [5.2, 3.2]]
+            for (k, p) in coins.enumerated() {
+                b.cylinder(0.22, radius: 1.25, at: p.x, 0.12, p.y, k == 1 ? "#C0C4CA" : "#D4AF37", rough: 0.3, metal: true)
+            }
+
         case .other:
             b.box(w, h, dp, at: 0, h / 2, 0, c, r: min(w, h, dp) * 0.2)
             b.box(w * 1.01, h * 1.01, min(2, dp * 0.15), at: 0, h / 2, 0, Hex.shade(c, 0.8), r: 0.3)
@@ -687,29 +944,126 @@ enum ModelFactory {
     /// A suitcase lying open like a book: the base half on the left with compression straps,
     /// the lid half on the right with a zipped mesh divider; wheels at the bottom end, the
     /// carry handle at the top end. Footprint: (2 × width + 1.5) × height; as tall as half the depth.
+    /// The lid hangs from a hinge along the spine (a child entity named "lid", at x = 0 on top of the
+    /// shells), so the 3D view can swing it over to close the suitcase.
     static func openSuitcase(_ b: Builder, width w: Float, depth: Float, height h: Float, colour c: String) {
         let half = depth / 2
         let lining = "#2E3A4F"
-        let base = -(w / 2 + 0.75), lid = w / 2 + 0.75
-        for x in [base, lid] {
-            b.box(w, half, h, at: x, half / 2, 0, c, r: min(3, half / 3))
-            b.box(w - 2.6, 0.3, h - 2.6, at: x, half + 0.05, 0, lining, r: 0.8)
-        }
+        let base = -(w / 2 + 0.75), lidX = w / 2 + 0.75
+        let corner = min(3, half / 3)
+        b.box(w, half, h, at: base, half / 2, 0, c, r: corner)
+        b.box(w - 2.6, 0.3, h - 2.6, at: base, half + 0.05, 0, lining, r: 0.8)
         for a in [0.55, -0.55] as [Float] {
             b.box(3, 0.5, h * 0.9, at: base, half + 0.45, 0, "#8A8F98", r: 0.2, yaw: a)
         }
         b.box(4, 0.9, 2.2, at: base, half + 0.75, 0, "#3B3F4A", r: 0.3)
-        b.box(w - 6, 0.4, h - 8, at: lid, half + 0.35, 0, "#5E6B80", r: 0.5)
-        let zipZ = -(h - 8) / 2
-        b.tube([[lid - (w - 6) / 2, half + 0.65, zipZ], [lid + (w - 6) / 2, half + 0.65, zipZ]], radius: 0.35,
-               "#C7CBD1", smooth: false)
-        b.box(1, 0.6, 2.4, at: lid + w * 0.25, half + 0.8, zipZ + 1.2, metal, r: 0.2, metal: true)
         for x in [base - w / 2 + 3.5, base + w / 2 - 3.5] {
             b.cylinder(1.8, radius: 2, at: x, 2, h / 2 + 1, "#2F3542", axis: .x)
         }
         b.tube([[base - 6, half * 0.5, -h / 2 - 0.3], [base - 5, half * 0.5, -h / 2 - 3], [base + 5, half * 0.5, -h / 2 - 3],
                 [base + 6, half * 0.5, -h / 2 - 0.3]], radius: 0.8, "#3B3F4A")
         b.box(1.6, half * 0.6, h - 6, at: 0, half * 0.3, 0, Hex.shade(c, 0.7), r: 0.3)
+
+        // The lid, built relative to the hinge.
+        let lid = Builder()
+        lid.box(w, half, h, at: lidX, -half / 2, 0, c, r: corner)
+        lid.box(w - 2.6, 0.3, h - 2.6, at: lidX, 0.05, 0, lining, r: 0.8)
+        lid.box(w - 6, 0.4, h - 8, at: lidX, 0.35, 0, "#5E6B80", r: 0.5)
+        let zipZ = -(h - 8) / 2
+        lid.tube([[lidX - (w - 6) / 2, 0.65, zipZ], [lidX + (w - 6) / 2, 0.65, zipZ]], radius: 0.35, "#C7CBD1",
+                 smooth: false)
+        lid.box(1, 0.6, 2.4, at: lidX + w * 0.25, 0.8, zipZ + 1.2, metal, r: 0.2, metal: true)
+        b.attach(lid, pivotNamed: "lid", at: [0, half, 0])
+    }
+
+    /// A soft-structured duffel in the style of a carry-all weekender: a leather base, leather
+    /// handles joined by a wrap, a front zip pocket, a top zip, D-rings with a padded shoulder
+    /// strap, and a luggage pass-through band on the back.
+    static func weekender(_ b: Builder, width w: Float, depth dp: Float, height h: Float, colour c: String) {
+        let leather = "#8A5A3C", zip = "#2B2F36"
+        let hw = w / 2, hd = dp / 2
+        let body: [SIMD2<Float>] = [[-hw, 0], [hw, 0], [hw, 3], [hw - 0.8, h - 6], [hw - 2.5, h - 1.4], [hw - 6, h],
+                                    [-(hw - 6), h], [-(hw - 2.5), h - 1.4], [-(hw - 0.8), h - 6], [-hw, 3]]
+        b.extrude(body, thickness: dp, bevel: 5, plane: .xy, c, rough: 0.75)
+        b.extrude([[-hw - 0.3, 0], [hw + 0.3, 0], [hw + 0.3, 4.6], [-hw - 0.3, 4.6]], thickness: dp + 0.4, bevel: 1.4,
+                  plane: .xy, leather, smooth: 1, rough: 0.5)
+        // Front pocket.
+        let pocketTop = h * 0.65
+        b.extrude([[-(hw - 5), 5.5], [hw - 5, 5.5], [hw - 5, pocketTop], [-(hw - 5), pocketTop]], thickness: 1.0,
+                  bevel: 0.4, plane: .xy, at: [0, 0, hd - 0.3], Hex.shade(c, 0.92), smooth: 1, rough: 0.75)
+        b.tube([[-(hw - 6), pocketTop - 0.4, hd + 0.3], [hw - 6, pocketTop - 0.4, hd + 0.3]], radius: 0.3, zip,
+               smooth: false)
+        b.box(1.6, 3.2, 0.6, at: hw * 0.52, pocketTop - 2.2, hd + 0.6, leather, r: 0.3, rough: 0.5)
+        // Top zip.
+        b.tube([[-(hw - 6), h + 0.25, 0], [hw - 6, h + 0.25, 0]], radius: 0.4, zip, smooth: false)
+        b.box(1.4, 0.8, 3.2, at: hw * 0.48, h + 0.7, 1.4, leather, r: 0.3, rough: 0.5)
+        // Handles, joined over the top by a wrap.
+        for side in [-1, 1] as [Float] {
+            let handle: [SIMD3<Float>] = [[-9, h - 1.6, side * (hd - 4.2)], [-8.6, h + 3, side * (hd - 5.8)],
+                                          [-5.4, h + 8.4, side * (hd - 9.2)], [0, h + 10.2, side * (hd - 10.6)],
+                                          [5.4, h + 8.4, side * (hd - 9.2)], [8.6, h + 3, side * (hd - 5.8)],
+                                          [9, h - 1.6, side * (hd - 4.2)]]
+            b.strap(handle, halfN: 1.3, halfB: 0.3, facing: [0, 0, 1], leather, rough: 0.5)
+            for x in [-9, 9] as [Float] { b.box(3.2, 4, 0.7, at: x, h - 1.4, side * (hd - 4), leather, r: 0.3, rough: 0.5) }
+        }
+        b.box(6, 2.6, 6.4, at: 0, h + 10.2, 0, leather, r: 1, rough: 0.5)
+        // D-rings and the shoulder strap with its pad.
+        for sx in [-1, 1] as [Float] {
+            b.ring(radius: 1.6, tube: 0.3, at: [sx * (hw + 0.8), h - 6, 0], axis: .z, "#5A5E66", rough: 0.3, metal: true)
+        }
+        let strap: [SIMD3<Float>] = [[-(hw + 0.8), h - 5.4, -0.4], [-(hw + 2.2), h + 2, -1.5], [-(hw - 3), h + 12, -3],
+                                     [-10, h + 17, -4], [0, h + 17.6, -4], [10, h + 17, -4], [hw - 3, h + 12, -3],
+                                     [hw + 2.2, h + 2, -1.5], [hw + 0.8, h - 5.4, -0.4]]
+        b.strap(strap, halfN: 1.6, halfB: 0.22, facing: [0, 0, 1], Hex.shade(c, 0.72))
+        b.box(10, 0.9, 4, at: 0, h + 17.9, -4, leather, r: 0.4, rough: 0.5)
+        // Pass-through band on the back.
+        b.extrude([[-12, 8], [12, 8], [12, h * 0.73], [-12, h * 0.73]], thickness: 0.8, bevel: 0.3, plane: .xy,
+                  at: [0, 0, -hd + 0.2], Hex.shade(c, 0.85), smooth: 1)
+    }
+
+    /// A padded protective bag for the travel pram: zipped round the top and down the ends,
+    /// webbing handles with a wrap, and a pram on the front.
+    static func pramBag(_ b: Builder, width w: Float, depth dp: Float, height h: Float, colour c: String) {
+        let hw = w / 2, zip = "#2B2F36"
+        let body: [SIMD2<Float>] = [[-hw, 0], [hw, 0], [hw + 0.5, 8], [hw + 0.6, h - 8], [hw - 0.5, h - 2], [hw - 4, h],
+                                    [-(hw - 4), h], [-(hw - 0.5), h - 2], [-(hw + 0.6), h - 8], [-(hw + 0.5), 8]]
+        b.extrude(body, thickness: dp, bevel: 7, plane: .xy, c, rough: 0.8)
+        b.tube([[-(hw + 0.6), 8, 0], [-(hw + 0.8), h - 8, 0], [-(hw - 1.6), h - 1.4, 0], [-(hw - 8), h + 0.25, 0],
+                [hw - 8, h + 0.25, 0], [hw - 1.6, h - 1.4, 0], [hw + 0.8, h - 8, 0], [hw + 0.6, 8, 0]], radius: 0.35, zip)
+        b.box(1.2, 3, 0.8, at: -(hw - 8), h - 0.4, 0.5, zip, r: 0.3)
+        let webbing = Hex.shade(c, 0.62)
+        for side in [-1, 1] as [Float] {
+            b.strap([[-8, h - 1.2, side * 5.5], [-7, h + 4, side * 3.5], [0, h + 7, side * 2.2], [7, h + 4, side * 3.5],
+                     [8, h - 1.2, side * 5.5]], halfN: 1.5, halfB: 0.25, facing: [0, 0, 1], webbing)
+        }
+        b.box(5, 2.4, 5.2, at: 0, h + 7, 0, webbing, r: 0.8)
+        pramSymbol(b, centreY: h / 2, z: dp / 2 + 0.05, scale: min(1.15, (w - 14) / 26))
+    }
+
+    /// A white pram (a bassinet with its hood up) on the front of the pram bag.
+    static func pramSymbol(_ b: Builder, centreY: Float, z: Float, scale k: Float) {
+        let white = "#FFFFFF"
+        func at(_ x: Float, _ y: Float) -> SIMD2<Float> { [x * k, (y - 23) * k + centreY] }
+        var bowl: [SIMD2<Float>] = [at(-10, 25.4)]
+        for i in 0..<14 {
+            let a = Float.pi + 0.05 + Float(i) / 13 * (Float.pi - 0.1)
+            bowl.append(at(-0.4 + 9.6 * cos(a), 25.4 + 7.4 * sin(a)))
+        }
+        bowl.append(at(9.2, 25.4))
+        b.extrude(bowl, thickness: 0.6, bevel: 0.2, plane: .xy, at: [0, 0, z], white, smooth: 1)
+        var hood: [SIMD2<Float>] = [at(-0.6, 26.6)]
+        for i in 0..<10 {
+            let a = Float.pi / 2 + Float(i) / 9 * (Float.pi / 2)
+            hood.append(at(-0.6 + 9 * cos(a), 26.6 + 9 * sin(a)))
+        }
+        b.extrude(hood, thickness: 0.6, bevel: 0.2, plane: .xy, at: [0, 0, z], white, smooth: 1)
+        let handle: [SIMD2<Float>] = [at(8.6, 25), at(12.4, 30.4), at(15.4, 30.6)]
+        b.tube(handle.map { SIMD3<Float>($0.x, $0.y, z + 0.2) }, radius: 0.55 * k, white, smooth: false)
+        for x in [-6, 6] as [Float] {
+            let hub = at(x, 12.6), axle = at(x * 0.6, 18.2)
+            b.ring(radius: 2.8 * k, tube: 0.55 * k, at: [hub.x, hub.y, z + 0.2], axis: .z, white)
+            b.tube([[hub.x, hub.y, z + 0.2], [axle.x, axle.y, z + 0.2]], radius: 0.35 * k, white, smooth: false)
+        }
     }
 
     /// A jacket (zip, stand collar, welt pockets) or a coat (lapels, double row of buttons,
@@ -823,9 +1177,160 @@ enum ModelFactory {
         }
     }
 
-    static func plugHead(_ b: Builder, _ plug: PlugType?, at x: Float, z: Float, body: String) {
-        b.box(4.2, 2.4, 4.6, at: x, 1.2, z, body, r: 0.8)
-        plugPins(b, plug, at: x + 2.1, y: 1.2, z: z)
+    /// A slim moulded plug (no charger block) on the end of a cable: from the cable end `p` (cm),
+    /// a strain relief along +x, the head, then the pins.
+    static func mouldedPlug(_ b: Builder, _ plug: PlugType?, at p: SIMD3<Float>, colour c: String) {
+        b.lathe([[0.42, 0], [0.55, 0.6], [0.72, 1.3], [0.8, 1.6], [0, 1.6]], at: p, axis: .x, c, rough: 0.5)
+        b.box(2.4, 1.8, 3.0, at: p.x + 2.8, p.y, p.z, c, r: 0.7, rough: 0.5)
+        plugPins(b, plug, at: p.x + 4.0, y: p.y, z: p.z)
+    }
+
+    /// An IEC C7 ("figure 8") connector facing -x, lying on the table, its strain relief starting at `p` (cm).
+    static func figureEight(_ b: Builder, at p: SIMD3<Float>, colour c: String) {
+        b.lathe([[0, 0], [0.8, 0], [0.72, 0.3], [0.55, 1.0], [0.4, 1.6]], at: [p.x, 0.72, p.z], axis: .x, c, rough: 0.5)
+        // The face: two round lobes, side by side (z), seen end on.
+        var outline: [SIMD2<Float>] = []
+        for i in 0..<12 {
+            let a = -Float.pi * 0.62 + Float(i) / 11 * Float.pi * 1.24
+            outline.append([0.6 + 0.66 * cos(a), 0.72 + 0.66 * sin(a)])
+        }
+        for i in 0..<12 {
+            let a = Float.pi * 0.38 + Float(i) / 11 * Float.pi * 1.24
+            outline.append([-0.6 + 0.66 * cos(a), 0.72 + 0.66 * sin(a)])
+        }
+        b.extrude(outline, thickness: 2.6, bevel: 0.25, plane: .zy, at: [p.x - 1.4, 0, p.z], c, smooth: 1, rough: 0.5)
+        for dz in [-0.6, 0.6] as [Float] {
+            b.cylinder(0.1, radius: 0.26, at: p.x - 2.72, 0.72, p.z + dz, "#111111", axis: .x)
+        }
+    }
+
+    // MARK: Shoes
+
+    /// Linear interpolation in a table (xs ascending), clamped at the ends.
+    nonisolated static func interp(_ x: Float, _ xs: [Float], _ ys: [Float]) -> Float {
+        guard let first = xs.first, let last = xs.last, xs.count == ys.count else { return ys.first ?? 0 }
+        if x <= first { return ys[0] }
+        if x >= last { return ys[ys.count - 1] }
+        for i in 1..<xs.count where x <= xs[i] {
+            let t = (x - xs[i - 1]) / max(xs[i] - xs[i - 1], 1e-6)
+            return ys[i - 1] + (ys[i] - ys[i - 1]) * t
+        }
+        return ys[ys.count - 1]
+    }
+
+    /// A shoe's upper from toe (z = -14) to heel (z = 14), at full size: z, the top's height,
+    /// half the width, and how far the middle sits to the side.
+    static let shoeProfile: [SIMD4<Float>] = [[-14.0, 3.2, 1.4, 0.3], [-13.2, 3.9, 3.2, 0.25], [-11.5, 4.6, 4.15, 0.2],
+                                              [-8.5, 5.5, 4.55, 0.1], [-5, 6.6, 4.45, 0], [-1.5, 7.7, 4.05, -0.1],
+                                              [2, 8.5, 3.7, -0.15], [5.5, 8.9, 3.55, -0.2], [9, 9.2, 3.6, -0.2],
+                                              [11.6, 9.3, 3.5, -0.2], [13.2, 9.0, 2.8, -0.2], [14.0, 8.4, 1.4, -0.2]]
+
+    struct ShoeShape {
+        var z: [Float] = []
+        var top: [Float] = []
+        var half: [Float] = []
+        var offset: [Float] = []
+        var base: Float = 0
+
+        func at(_ q: Float) -> (top: Float, half: Float, offset: Float) {
+            (ModelFactory.interp(q, z, top), ModelFactory.interp(q, z, half), ModelFactory.interp(q, z, offset))
+        }
+
+        /// Height of the upper's top surface at (x, z).
+        func surface(_ x: Float, _ q: Float) -> Float {
+            let p = at(q)
+            let hn = (p.top - base) / 2
+            let u = min(1, abs(x - p.offset) / max(p.half, 1e-4))
+            return base + hn + hn * (1 - u * u).squareRoot()
+        }
+    }
+
+    /// The profile sampled finely and smoothed, scaled, and mirrored for a left shoe.
+    static func shoeShape(scale k: Float, mirror: Float) -> ShoeShape {
+        let zs = shoeProfile.map(\.x), tops = shoeProfile.map(\.y), halves = shoeProfile.map(\.z)
+        let offsets = shoeProfile.map(\.w)
+        let n = 60
+        var shape = ShoeShape()
+        for i in 0..<n {
+            let q = zs[0] + (zs[zs.count - 1] - zs[0]) * Float(i) / Float(n - 1)
+            shape.z.append(q)
+            shape.top.append(interp(q, zs, tops))
+            shape.half.append(interp(q, zs, halves))
+            shape.offset.append(interp(q, zs, offsets))
+        }
+        func soften(_ a: inout [Float]) {
+            for _ in 0..<3 {
+                let old = a
+                for i in 1..<(old.count - 1) { a[i] = (old[i - 1] + 2 * old[i] + old[i + 1]) / 4 }
+            }
+        }
+        soften(&shape.top)
+        soften(&shape.half)
+        soften(&shape.offset)
+        shape.z = shape.z.map { $0 * k }
+        shape.top = shape.top.map { $0 * k }
+        shape.half = shape.half.map { $0 * k }
+        shape.offset = shape.offset.map { $0 * k * mirror }
+        shape.base = 1.6 * k
+        return shape
+    }
+
+    /// One sneaker, toe away from the viewer: a two-tone sole, the upper, the padded opening,
+    /// a heel tab, and laces (or, for a baby's, a hook-and-loop strap).
+    static func shoe(_ b: Builder, colour c: String, mirror: Float, dx: Float, scale k: Float, baby: Bool) {
+        let s = shoeShape(scale: k, mirror: mirror)
+        var right: [SIMD2<Float>] = [], left: [SIMD2<Float>] = []
+        var picks = Array(stride(from: 0, to: s.z.count, by: 3))
+        if picks.last != s.z.count - 1 { picks.append(s.z.count - 1) }
+        for i in picks {
+            right.append([s.offset[i] + s.half[i] * 1.06 + 0.25 * k + dx, s.z[i]])
+            left.append([s.offset[i] - s.half[i] * 1.06 - 0.25 * k + dx, s.z[i]])
+        }
+        let outline = right + left.reversed()
+        b.extrude(outline, thickness: 0.7 * k, bevel: 0.25 * k, plane: .xz, "#D9D4CC", rough: 0.9)
+        b.extrude(outline, thickness: 2.2 * k, bevel: 0.9 * k, plane: .xz, at: [0, 0.6 * k, 0], "#FAFAFA", rough: 0.6)
+
+        var path: [SIMD3<Float>] = [], across: [Float] = [], up: [Float] = []
+        for i in s.z.indices {
+            let hn = (s.top[i] - s.base) / 2
+            path.append([s.offset[i] + dx, s.base + hn, s.z[i]])
+            across.append(s.half[i])
+            up.append(hn)
+        }
+        b.loft(path, across: across, up: up, c, rough: 0.75)
+
+        // The opening, following the upper's curve, with a padded rim.
+        let zc = 9.4 * k, ax = 2.5 * k, az = 3.3 * k
+        let oc = s.at(zc).offset
+        var ring: [SIMD3<Float>] = [], rim: [SIMD3<Float>] = []
+        for i in 0..<28 {
+            let a = Float(i) / 28 * 2 * .pi
+            let x = oc + ax * cos(a), z = zc + az * sin(a)
+            let y = s.surface(x, z)
+            ring.append([x + dx, y + 0.12 * k, z])
+            rim.append([x + dx, y + 0.25 * k, z])
+        }
+        b.fan(centre: [oc + dx, s.surface(oc, zc) + 0.1 * k, zc], ring: ring, "#3A3F4A")
+        b.tube(rim, radius: 0.38 * k, Hex.shade(c, 0.85), closed: true, smooth: false)
+        b.box(1.6 * k, 3.6 * k, 0.9 * k, at: s.at(13.6 * k).offset + dx, 7.2 * k, 13.75 * k, Hex.shade(c, 0.7), r: 0.3 * k)
+
+        if baby {
+            let z = 2.0 * k, o = s.at(z).offset
+            let strap: [SIMD3<Float>] = (0..<9).map { i -> SIMD3<Float> in
+                let x = o + (-3.6 + 0.9 * Float(i)) * k
+                return [x + dx, s.surface(x, z) + 0.2 * k, z]
+            }
+            b.strap(strap, halfN: 1.1 * k, halfB: 0.18 * k, facing: [0, 1, 0], Hex.shade(c, 0.75))
+        } else {
+            for zz in [-2.5, -0.5, 1.5, 3.5, 5.5] as [Float] {
+                let z = zz * k, o = s.at(z).offset
+                let lace: [SIMD3<Float>] = (0..<7).map { i -> SIMD3<Float> in
+                    let x = o + (-1.9 + 3.8 * Float(i) / 6) * k
+                    return [x + dx, s.surface(x, z) + 0.18 * k, z]
+                }
+                b.tube(lace, radius: 0.17 * k, "#FFFFFF")
+            }
+        }
     }
 
     /// Pins sticking out along +x from (x, y, z), shaped by plug type.

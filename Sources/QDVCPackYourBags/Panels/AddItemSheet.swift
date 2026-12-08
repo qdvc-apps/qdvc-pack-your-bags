@@ -121,10 +121,12 @@ struct AddItemSheet: View {
         .buttonStyle(.plain)
     }
 
-    /// The selected bag, or the bag open in the packed view, or Not packed yet.
+    /// The selected bag (or the place of the selected cluster), or the bag open in the packed
+    /// view, or Not packed yet.
     private var defaultDestination: Location {
         for candidate in [ui.selection, ui.mode == .packed ? ui.focus : nil].compactMap({ $0 }) {
             if trip.object(candidate)?.isBag == true { return .inside(candidate) }
+            if let c = trip.cluster(candidate) { return c.location }
         }
         return .unpacked
     }

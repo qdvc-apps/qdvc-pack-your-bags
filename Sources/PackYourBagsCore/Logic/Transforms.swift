@@ -37,10 +37,16 @@ extension Trip {
 
     public func pathText(of id: UUID) -> String {
         guard let o = object(id) else { return "" }
-        var parts = path(of: id).map(\.displayName)
-        if case .worn(let t) = path(of: id).first?.location ?? o.location {
+        // Each step, with the cluster it's grouped in before it.
+        var parts = path(of: id).flatMap { step -> [String] in
+            if let c = cluster(clusterID(of: step)) { return [c.displayName, step.displayName] }
+            return [step.displayName]
+        }
+        let outermost = path(of: id).first ?? o
+        if case .worn(let t) = outermost.location {
             parts.insert("Worn by \(traveller(t)?.name ?? "traveller")", at: 0)
-        } else if (path(of: id).first?.location ?? o.location) == .unpacked && o.level != .bag1 {
+        } else if outermost.location == .unpacked && outermost.level != .bag1 {
+            // Not inside a bag that goes to the airport.
             parts.insert("Not packed yet", at: 0)
         }
         return parts.joined(separator: " › ")
@@ -71,17 +77,27 @@ extension Trip {
             x.travellerID = a.travellerID.map(newID)
             return x
         }
+        func newLocation(_ l: Location) -> Location {
+            switch l {
+            case .unpacked: return .unpacked
+            case .inside(let c): return .inside(newID(c))
+            case .worn(let w): return .worn(newID(w))
+            }
+        }
         t.objects = objects.map { o in
             var x = o
             x.id = newID(o.id)
             x.ownerID = o.ownerID.map(newID)
             x.allowanceIDs = o.allowanceIDs.map(newID)
+            x.clusterID = o.clusterID.map(newID)
             x.isPacked = false
-            switch o.location {
-            case .unpacked: x.location = .unpacked
-            case .inside(let c): x.location = .inside(newID(c))
-            case .worn(let w): x.location = .worn(newID(w))
-            }
+            x.location = newLocation(o.location)
+            return x
+        }
+        t.clusters = clusters.map { c in
+            var x = c
+            x.id = newID(c.id)
+            x.location = newLocation(c.location)
             return x
         }
         return t

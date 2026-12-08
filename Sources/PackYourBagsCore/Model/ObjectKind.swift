@@ -34,7 +34,7 @@ public enum ObjectCategory: String, Codable, CaseIterable, Sendable {
 /// (width across, depth front to back, height = thickness); Level 1 bags
 /// stand upright (width across, depth = thickness, height up). A few items stand
 /// rather than lie (the travel pram, shown unfolded; a pack of nappies; a toilet roll;
-/// a boxed gift; a baby hat): their size is as they stand.
+/// a boxed gift; a baby hat; sneakers): their size is as they stand.
 public struct Dimensions: Codable, Equatable, Hashable, Sendable {
     public var width: Double
     public var depth: Double
@@ -61,18 +61,21 @@ public enum ObjectKind: String, Codable, CaseIterable, Sendable {
     // Level 1 bags
     case weekender, backpack, suitcase, pramBag, slingBag, handbag
     // Level 2 bags
-    case pouch, resealableBag, documentFolder
+    case pouch, resealableBag, documentFolder, garbageBag
     // Items
-    case trousers, shirt, underwear, socks, belt, outerwear
+    case trousers, shirt, underwear, socks, belt, outerwear, flipFlops, sneakers
     case laptop, iecCable, usbCCable, smallTray, plugAdapter, multiPortCharger, compactUSBPlug, usbFan, powerbank
-    case travelRouter, portableDrive
+    case travelRouter, portableDrive, wiredEarphones, wirelessEarphones
     case travelPram, babySleepSuit, babyTrousers, babyShirt, babyHat, nappies
+    case babySweater, babyJacket, babySneakers, babyWipes
     case giftBoxed, giftSachet
-    case luggageScale
+    case luggageScale, coatHanger, sunglasses
     case shampoo, toothpaste, toothbrush, comb, pocketTissues, toiletPaper, faceMask
+    case bodyLotion, sunscreen, towel
+    case pills, throatLozenges
     case airTag, healthMaterials, penAndPaper, glasses, waterBottle, smartWatch, watchCharger, microfibreCloth
     case simEjectPaperclip
-    case passport, vaccinationPapers, hotelBooking, otherDocument
+    case passport, vaccinationPapers, hotelBooking, otherDocument, foreignCurrency
     case other
 
     public var info: KindInfo { KindInfo.table[self]! }
@@ -83,15 +86,20 @@ public enum ObjectKind: String, Codable, CaseIterable, Sendable {
     public var symbolName: String { info.symbol }
     public var colourHex: String { info.colour }
     public var isDocument: Bool { category == .documents }
-    public var isLiquid: Bool { self == .shampoo || self == .toothpaste }
+    public var isLiquid: Bool { [.shampoo, .toothpaste, .bodyLotion, .sunscreen].contains(self) }
     public var isSpareLithiumBattery: Bool { self == .powerbank }
     public var hasPlug: Bool { self == .iecCable || self == .compactUSBPlug }
     public var isConsumable: Bool {
-        [.shampoo, .toothpaste, .healthMaterials, .pocketTissues, .toiletPaper, .faceMask, .nappies].contains(self)
+        [.shampoo, .toothpaste, .healthMaterials, .pocketTissues, .toiletPaper, .faceMask, .nappies, .babyWipes,
+         .pills, .throatLozenges].contains(self)
     }
     public var isClothing: Bool {
-        category == .clothing || [.babySleepSuit, .babyTrousers, .babyShirt, .babyHat].contains(self)
+        category == .clothing
+            || [.babySleepSuit, .babyTrousers, .babyShirt, .babyHat, .babySweater, .babyJacket, .babySneakers]
+                .contains(self)
     }
+    /// Shirts can be plain or checkered.
+    public var supportsPattern: Bool { self == .shirt || self == .babyShirt }
 
     /// Whether the person can choose this object's colour, and what the colour is called.
     public var colourLabel: String? {
@@ -101,7 +109,10 @@ public enum ObjectKind: String, Codable, CaseIterable, Sendable {
         case .travelPram: return "Hood colour"
         case .nappies: return "Packaging colour"
         case .giftBoxed, .giftSachet: return "Wrapping colour"
-        case .waterBottle, .other: return "Colour"
+        case .babyWipes: return "Packaging colour"
+        case .pills: return "Pill colour"
+        case .sunglasses: return "Frame colour"
+        case .waterBottle, .comb, .towel, .wiredEarphones, .other: return "Colour"
         default: return level.isBag || isClothing ? "Colour" : nil
         }
     }
@@ -109,7 +120,7 @@ public enum ObjectKind: String, Codable, CaseIterable, Sendable {
     /// Other words people might search for ("diaper", "stroller", "wifi").
     public var searchTerms: [String] {
         switch self {
-        case .weekender: return ["duffel", "duffle", "holdall", "overnight"]
+        case .weekender: return ["duffel", "duffle", "holdall", "overnight", "carry all"]
         case .suitcase: return ["luggage", "trolley", "case", "roller"]
         case .pramBag: return ["stroller bag", "pushchair bag", "buggy bag"]
         case .slingBag: return ["crossbody", "bum bag", "fanny pack", "chest bag"]
@@ -117,6 +128,23 @@ public enum ObjectKind: String, Codable, CaseIterable, Sendable {
         case .pouch: return ["toiletry", "wash bag", "organiser", "organizer", "cube"]
         case .resealableBag: return ["ziplock", "zip lock", "liquids bag", "plastic bag"]
         case .documentFolder: return ["wallet", "papers", "travel documents"]
+        case .garbageBag: return ["bin bag", "trash bag", "rubbish bag", "laundry", "dirty clothes"]
+        case .flipFlops: return ["thongs", "sandals", "slides", "jandals", "shoes", "footwear"]
+        case .sneakers: return ["trainers", "runners", "shoes", "joggers", "footwear"]
+        case .wiredEarphones: return ["headphones", "earbuds", "earpods", "audio", "usb-c", "jack"]
+        case .wirelessEarphones: return ["airpods", "earbuds", "headphones", "bluetooth", "audio"]
+        case .babySweater: return ["jumper", "pullover", "cardigan", "knit"]
+        case .babyJacket: return ["coat", "puffer", "parka"]
+        case .babySneakers: return ["baby shoes", "trainers", "footwear"]
+        case .babyWipes: return ["wipes", "wet wipes", "nappy wipes", "diaper wipes"]
+        case .coatHanger: return ["hanger", "clothes hanger"]
+        case .sunglasses: return ["shades", "sunnies", "glasses"]
+        case .bodyLotion: return ["moisturiser", "moisturizer", "cream", "liquid"]
+        case .sunscreen: return ["sunblock", "spf", "sun cream", "liquid"]
+        case .towel: return ["bath towel", "beach towel", "hand towel"]
+        case .pills: return ["tablets", "medicine", "medication", "capsules", "blister"]
+        case .throatLozenges: return ["cough drops", "lozenges", "strepsils", "sore throat", "medicine"]
+        case .foreignCurrency: return ["cash", "money", "notes", "coins", "forex", "currency"]
         case .trousers: return ["pants", "jeans", "slacks", "chinos"]
         case .shirt: return ["top", "blouse", "tee", "t-shirt"]
         case .underwear: return ["briefs", "knickers", "undies", "boxers"]
@@ -139,9 +167,9 @@ public enum ObjectKind: String, Codable, CaseIterable, Sendable {
         case .giftSachet: return ["present", "pouch", "favour", "favor", "souvenir"]
         case .luggageScale: return ["scale", "weigh", "weighing"]
         case .shampoo: return ["conditioner", "body wash", "liquid"]
-        case .healthMaterials: return ["first aid", "plasters", "band-aids", "medicine", "lozenges"]
+        case .healthMaterials: return ["first aid", "plasters", "band-aids", "medicine"]
         case .pocketTissues: return ["tissues", "kleenex"]
-        case .glasses: return ["spectacles", "sunglasses"]
+        case .glasses: return ["spectacles"]
         case .smartWatch: return ["apple watch", "watch"]
         case .simEjectPaperclip: return ["sim tool", "pin"]
         case .other: return ["souvenir", "misc", "something"]
@@ -158,13 +186,15 @@ public enum ObjectKind: String, Codable, CaseIterable, Sendable {
     }
     /// Things used until departure: a "pack last" list.
     public var packLastByDefault: Bool {
-        [.toothbrush, .toothpaste, .comb, .glasses, .smartWatch, .watchCharger, .compactUSBPlug, .usbCCable].contains(self)
+        [.toothbrush, .toothpaste, .comb, .glasses, .smartWatch, .watchCharger, .compactUSBPlug, .usbCCable,
+         .wirelessEarphones].contains(self)
     }
 
     public func defaultWeightGrams(_ options: ObjectOptions) -> Int {
         switch self {
         case .suitcase: return (options.suitcaseSize ?? .medium).weightGrams
         case .outerwear: return (options.outerwear ?? .jacket) == .coat ? 1500 : 800
+        case .towel: return (options.towelSize ?? .medium).weightGrams
         default: return info.grams
         }
     }
@@ -176,6 +206,7 @@ public enum ObjectKind: String, Codable, CaseIterable, Sendable {
         case .outerwear:
             return (options.outerwear ?? .jacket) == .coat
                 ? Dimensions(width: 50, depth: 70, height: 5) : Dimensions(width: 49, depth: 52, height: 4)
+        case .towel: return (options.towelSize ?? .medium).dimensions
         default: return info.size
         }
     }
@@ -185,10 +216,22 @@ public enum ObjectKind: String, Codable, CaseIterable, Sendable {
         switch self {
         case .suitcase: o.suitcaseSize = .medium
         case .outerwear: o.outerwear = .jacket
+        case .wiredEarphones: o.earphoneConnector = .jack35
+        case .towel: o.towelSize = .medium
         case .other: o.colourHex = info.colour
         default: break
         }
         return o
+    }
+
+    /// Whether a Level 1 bag of this kind usually travels in the hold or in the cabin, when it
+    /// isn't matched to an allowance and the person hasn't said.
+    public func usualLuggageClass(_ options: ObjectOptions) -> LuggageClass {
+        switch self {
+        case .suitcase: return (options.suitcaseSize ?? .medium) == .cabin ? .cabin : .checked
+        case .pramBag: return .checked
+        default: return .cabin
+        }
     }
 
     /// Kinds offered in the Add menu, grouped as shown there.
@@ -217,7 +260,7 @@ public struct KindInfo: Sendable {
                      size: Dimensions(width: w, depth: d, height: h), colour: colour, symbol: symbol)
         }
         return [
-            .weekender: k("Weekender bag", .bag1, .bags, 1000, 50, 26, 30, "#E8B98A", "bag.fill"),
+            .weekender: k("Weekender bag", .bag1, .bags, 1100, 50, 26, 30, "#3B5B8A", "bag.fill"),
             .backpack: k("Backpack", .bag1, .bags, 900, 30, 18, 45, "#F4A6A6", "backpack.fill"),
             .suitcase: k("Suitcase", .bag1, .bags, 3600, 44, 27, 68, "#9CCBF2", "suitcase.rolling.fill"),
             .pramBag: k("Travel pram bag", .bag1, .bags, 500, 56, 22, 48, "#7D8A99", "case.fill"),
@@ -227,6 +270,7 @@ public struct KindInfo: Sendable {
             .pouch: k("Pouch", .bag2, .organisers, 50, 22, 14, 6, "#F7D07A", "bag"),
             .resealableBag: k("Resealable plastic bag", .bag2, .organisers, 5, 20, 20, 1.5, "#DDF3FF", "drop.fill"),
             .documentFolder: k("Document folder", .bag2, .organisers, 150, 33, 24, 2, "#7FCDBB", "folder.fill"),
+            .garbageBag: k("Garbage bag", .bag2, .organisers, 20, 26, 34, 2.4, "#2B2D31", "trash.fill"),
 
             .trousers: k("Trousers", .item, .clothing, 500, 32, 52, 2.6, "#5D7FB8", "figure.walk"),
             .shirt: k("Shirt", .item, .clothing, 200, 26, 32, 3.3, "#A7C7E7", "tshirt.fill"),
@@ -234,6 +278,8 @@ public struct KindInfo: Sendable {
             .socks: k("Socks", .item, .clothing, 50, 15, 14, 2.4, "#F6B26B", "shoeprints.fill"),
             .belt: k("Belt", .item, .clothing, 150, 10, 11.5, 3.6, "#7B5134", "circle.dashed"),
             .outerwear: k("Jacket or coat", .item, .clothing, 800, 49, 52, 4, "#E9967A", "wind.snow"),
+            .flipFlops: k("Flip flops", .item, .clothing, 200, 23, 27, 3.2, "#4FB3D9", "beach.umbrella.fill"),
+            .sneakers: k("Sneakers", .item, .clothing, 700, 24, 30, 11.5, "#7FA7E8", "shoe.2.fill"),
 
             .laptop: k("Laptop", .item, .electronics, 1400, 31, 22, 1.6, "#C9CDD2", "laptopcomputer"),
             .iecCable: k("IEC figure 8 cable", .item, .electronics, 150, 20, 11, 3, "#3A3A3A", "cable.connector"),
@@ -248,6 +294,9 @@ public struct KindInfo: Sendable {
             .travelRouter: k("Travel router", .item, .electronics, 89, 6.5, 9.6, 1.25, "#F4F5F7", "wifi.router.fill"),
             .portableDrive: k("Portable hard drive", .item, .electronics, 180, 8, 11.5, 1.4, "#4A4F57",
                               "externaldrive.fill"),
+            .wiredEarphones: k("Wired earphones", .item, .electronics, 20, 9, 10, 1.4, "#F5F5F7", "earbuds"),
+            .wirelessEarphones: k("Wireless earphones (in case)", .item, .electronics, 50, 6.1, 4.6, 2.2, "#FAFAFA",
+                                  "earbuds.case.fill"),
 
             .travelPram: k("Travel pram", .item, .baby, 6000, 82, 44, 100, "#C8B6A6", "stroller.fill"),
             .babySleepSuit: k("Baby sleep suit", .item, .baby, 120, 37, 51, 1.9, "#CFE3F7", "moon.zzz.fill"),
@@ -255,9 +304,15 @@ public struct KindInfo: Sendable {
             .babyShirt: k("Baby shirt", .item, .baby, 60, 27, 26, 1.6, "#F59EB5", "tshirt.fill"),
             .babyHat: k("Baby hat", .item, .baby, 40, 16, 16, 11, "#B79CED", "teddybear.fill"),
             .nappies: k("Pack of nappies", .item, .baby, 1400, 24, 12, 25, "#7FB8F0", "square.stack.3d.up.fill"),
+            .babySweater: k("Baby sweater", .item, .baby, 120, 38, 27, 2.2, "#A8D5BA", "tshirt.fill"),
+            .babyJacket: k("Baby jacket", .item, .baby, 250, 42, 38, 3.6, "#F28C5B", "cloud.fill"),
+            .babySneakers: k("Baby sneakers", .item, .baby, 120, 13, 13, 6.5, "#F6A6C1", "shoe.fill"),
+            .babyWipes: k("Baby wet wipes", .item, .baby, 350, 20, 11.5, 5, "#7FC8F8", "drop.circle.fill"),
             .giftBoxed: k("Gift (boxed)", .item, .gifts, 400, 17, 17, 13, "#7FB8F0", "gift.fill"),
             .giftSachet: k("Gift (sachet)", .item, .gifts, 60, 10.5, 13.5, 2.6, "#F28DA8", "gift"),
             .luggageScale: k("Luggage scale", .item, .accessories, 120, 23, 6, 2.8, "#2F3542", "scalemass.fill"),
+            .coatHanger: k("Coathanger", .item, .accessories, 40, 42, 21, 1.4, "#FFFFFF", "hanger"),
+            .sunglasses: k("Sunglasses", .item, .accessories, 30, 14.5, 6, 4, "#2B2230", "sunglasses.fill"),
 
             .shampoo: k("Shampoo", .item, .toiletries, 100, 4.4, 16.2, 4.4, "#F9C5D1", "drop.fill"),
             .toothpaste: k("Toothpaste", .item, .toiletries, 80, 4, 18, 3, "#FFFFFF", "mouth.fill"),
@@ -266,9 +321,14 @@ public struct KindInfo: Sendable {
             .pocketTissues: k("Pocket tissues", .item, .toiletries, 20, 11, 7, 2.5, "#CDE7F0", "square.stack.fill"),
             .toiletPaper: k("Toilet paper roll", .item, .toiletries, 100, 11, 11, 10, "#FFFFFF", "cylinder.fill"),
             .faceMask: k("Face mask", .item, .toiletries, 5, 17, 10, 0.6, "#CFE8FF", "facemask.fill"),
+            .bodyLotion: k("Body lotion", .item, .toiletries, 250, 6, 22.5, 6, "#F3E3C3", "drop"),
+            .sunscreen: k("Sunscreen", .item, .toiletries, 120, 5.6, 18, 3.4, "#FFB347", "sun.max.fill"),
+            .towel: k("Towel", .item, .toiletries, 500, 34, 24, 5.5, "#8FD1C9", "rectangle.stack.fill"),
 
             .airTag: k("AirTag", .item, .accessories, 11, 3.2, 3.2, 0.8, "#FFFFFF", "airtag.fill"),
             .healthMaterials: k("Health materials", .item, .health, 100, 12, 9, 4, "#FFFFFF", "cross.case.fill"),
+            .pills: k("Pills", .item, .health, 15, 10, 5.2, 0.9, "#F28D8D", "pills.fill"),
+            .throatLozenges: k("Throat lozenges", .item, .health, 40, 9, 6.4, 2.2, "#F4A340", "lungs.fill"),
             .penAndPaper: k("Pen and paper", .item, .accessories, 50, 15, 21, 1.5, "#FFF6D6", "pencil"),
             .glasses: k("Glasses", .item, .accessories, 30, 14, 6, 2.5, "#2B2230", "eyeglasses"),
             .waterBottle: k("Water bottle", .item, .accessories, 300, 7, 24, 7, "#8FD3C8", "waterbottle.fill"),
@@ -284,6 +344,7 @@ public struct KindInfo: Sendable {
                                   "syringe.fill"),
             .hotelBooking: k("Hotel booking", .item, .documents, 10, 21, 29.7, 0.2, "#FFFFFF", "bed.double.fill"),
             .otherDocument: k("Other document", .item, .documents, 10, 21, 29.7, 0.2, "#F0F0F0", "doc.text.fill"),
+            .foreignCurrency: k("Foreign currency (cash)", .item, .documents, 30, 17, 10, 1.3, "#B5D6A7", "banknote.fill"),
 
             .other: k("Other item", .item, .other, 200, 15, 15, 8, "#C3B1E1", "shippingbox.fill"),
         ]

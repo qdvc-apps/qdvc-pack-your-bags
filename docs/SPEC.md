@@ -102,6 +102,23 @@ typing it or by weighing it on a kitchen scale.
 | Gift (boxed) | item | 0.4 kg | Wrapping colour |
 | Gift (sachet) | item | 0.06 kg | Wrapping colour |
 | Luggage scale | item | 0.12 kg | |
+| Garbage bag | 2 | 0.02 kg | Colour; holds dirty laundry and wet things |
+| Flip flops | item | 0.2 kg | Colour |
+| Sneakers | item | 0.7 kg | Colour |
+| Wired earphones | item | 0.02 kg | Colour; 3.5 mm jack or USB-C plug |
+| Wireless earphones (in case) | item | 0.05 kg | Pack last |
+| Baby sweater | item | 0.12 kg | Colour |
+| Baby jacket | item | 0.25 kg | Colour |
+| Baby sneakers | item | 0.12 kg | Colour |
+| Baby wet wipes | item | 0.35 kg | Packaging colour; a consumable |
+| Coathanger | item | 0.04 kg | White |
+| Sunglasses | item | 0.03 kg | Frame colour |
+| Body lotion | item | 0.25 kg | A liquid |
+| Sunscreen | item | 0.12 kg | A liquid |
+| Towel | item | 0.15, 0.5 or 0.8 kg | Small, medium or large; colour |
+| Pills | item | 0.015 kg | Pill colour; a consumable |
+| Throat lozenges (box) | item | 0.04 kg | A consumable |
+| Foreign currency (cash) | item | 0.03 kg | A document, so it fits the document folder |
 
 [1] Plug type, chosen per object: Type I with earthing pin, Type I without earthing pin, Type G,
 Type F. More types can be added later.
@@ -109,9 +126,14 @@ Type F. More types can be added later.
 **Decided:** a generic "Other item" (a rounded box with a custom name, weight and colour) for
 anything not in the catalogue, such as souvenirs.
 
-Colours can be changed for bags, clothes (including baby clothes and the hat), water bottles, the
-smart watch's strap, the USB fan's accent, the pram's hood, gifts' wrapping, the nappies' packaging
-and Other items.
+Colours can be changed for bags, clothes and shoes (including the baby's), water bottles, the
+smart watch's strap, the USB fan's accent, the pram's hood, gifts' wrapping, the nappies' and wipes'
+packaging, the comb, towels, wired earphones, sunglasses' frames, pills and Other items. Shirts (and the
+baby's shirt) can be plain or checkered (gingham in their colour).
+
+The weekender is a soft-structured duffel (leather base, handles with a wrap, D-rings and a shoulder
+strap); the pram bag is a padded protective bag with a pram on the front; the IEC cable has a slim
+moulded plug at the wall end and a figure-8 (C7) connector at the other.
 
 ### 3.3 Per-object properties
 
@@ -145,13 +167,27 @@ journey.
 
 1. **Flatlay.** Every object in the trip laid out neatly ("knolling"), grouped by bag, kind or owner.
    Each cluster stands on a grey platform with its label along the front edge. Level 1 bags stand
-   upright, as when packed; suitcases lie opened up.
+   upright, as when packed; suitcases lie opened up. By bag:
+   - the bags' clusters sit on a **Checked luggage** mat and a **Cabin luggage** mat. A bag's class
+     comes from the allowance it's matched to (a special item counts as checked); without one, it's
+     chosen in the inspector ("Travels as"), or guessed from the kind (medium and large suitcases and
+     the pram bag are checked; the rest are cabin);
+   - inside a cluster, each bag with things in it (a pouch, a folder, a bag inside a bag) is a
+     **sub-cluster** with its contents, and so is each **named cluster**: a group of things in one place
+     that the person names ("Night things"), made from the outline's context menu or the inspector;
+   - tall things go to the back, and rows are spaced so that nothing tall hides a label behind it.
+   Labels are bigger than before: 6.4 cm on the mats, 4.5 cm on clusters, 3.1 cm on sub-clusters.
 2. **Packed.** The Level 1 bags stand side by side, closed. Clicking a bag opens it and lays out its
    contents as a flatlay. Level 2 bags inside it appear closed, and clicking one opens it in the same
    way. A breadcrumb (Trip › Suitcase › Toiletry pouch) leads back out.
 3. **Outline and inspector (Decided).** A sidebar tree of the trip (bags, their contents, unpacked
    objects) for fast keyboard editing, and an inspector for the selected object. Selecting in the
-   outline selects in 3D, and the other way round.
+   outline selects in 3D, and the other way round: the outline unfolds to the selection and scrolls
+   to it, and in 3D a pin bobs over it. Clicking a bag's or a named cluster's platform selects it.
+
+Between the flatlay and the packed views (and when opening a bag), things fly out of their bags to
+their places and back in, shrinking as they go in. Suitcases close their lid and stand up onto their
+wheels, or lie down and open. Things packed or taken out with a drag fly in or out the same way.
 
 Packing is done by dragging an object onto a bag, in the 3D view or in the outline, or with a
 "Move to" menu.
@@ -215,6 +251,7 @@ features in section 7 are built.
 ## 9. Not yet done
 
 - Hover labels in 3D (names show in the outline, inspector and checklist instead).
-- An opening animation when a bag is clicked (the view changes with the camera gliding to it).
+- Named clusters in the packed view's closed bags: they show when the bag is opened, not on the
+  row of closed bags.
 - The travel pram is shown unfolded; there's no folded version for when it's in its bag.
 - Importing your own 3D models (decided against in step 1: all models are built in code).

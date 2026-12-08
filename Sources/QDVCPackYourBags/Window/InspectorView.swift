@@ -11,6 +11,9 @@ struct InspectorView: View {
         if let id = ui.selection, let object = $trip.object(id) {
             ObjectInspector(trip: $trip, object: object, ui: ui)
                 .id(id)
+        } else if let id = ui.selection, trip.isCluster(id) {
+            ClusterInspector(trip: $trip, clusterID: id, ui: ui)
+                .id(id)
         } else {
             TripSummaryInspector(trip: $trip, ui: ui)
         }
@@ -50,6 +53,23 @@ struct ObjectInspector: View {
                 Picker("Where", selection: locationBinding) {
                     ForEach(trip.destinations(for: object.id), id: \.self) { place in
                         Text(trip.locationName(place)).tag(place)
+                    }
+                }
+                if !(object.level == .bag1 && object.location == .unpacked) {
+                    HStack {
+                        Picker("Cluster", selection: clusterBinding) {
+                            Text("None").tag(UUID?.none)
+                            ForEach(trip.clusters(at: object.location)) { c in
+                                Text(c.displayName).tag(Optional(c.id))
+                            }
+                        }
+                        Button {
+                            ui.newCluster(with: object.id, in: trip)
+                        } label: {
+                            Image(systemName: "plus")
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Make a new cluster with this in it")
                     }
                 }
                 Text(trip.pathText(of: object.id)).font(.caption).foregroundStyle(.secondary)
@@ -112,6 +132,17 @@ struct ObjectInspector: View {
         }
     }
 
+    private var clusterBinding: Binding<UUID?> {
+        Binding(get: { trip.clusterID(of: object) }, set: { new in
+            guard new != trip.clusterID(of: object) else { return }
+            do {
+                try trip.assign(object.id, toCluster: new)
+            } catch {
+                ui.show(error.localizedDescription)
+            }
+        })
+    }
+
     private var locationBinding: Binding<Location> {
         Binding(get: { object.location }, set: { new in
             guard new != object.location else { return }
@@ -132,7 +163,8 @@ struct OptionsSection: View {
     var body: some View {
         let kind = object.kind
         if kind.hasPlug || kind == .plugAdapter || kind == .suitcase || kind == .outerwear || kind == .powerbank
-            || kind.isLiquid || object.isBag || kind.colourLabel != nil {
+            || kind.isLiquid || object.isBag || kind.colourLabel != nil || kind == .wiredEarphones || kind == .towel
+            || kind.supportsPattern {
             Section("Details") {
                 if kind.hasPlug {
                     Picker("Plug", selection: $object.options.plugType.guarded()) {
@@ -160,6 +192,21 @@ struct OptionsSection: View {
                 if kind == .outerwear {
                     Picker("Kind", selection: Binding($object.options.outerwear, default: .jacket)) {
                         ForEach(Outerwear.allCases, id: \.self) { o in Text(o.displayName).tag(o) }
+                    }
+                }
+                if kind == .wiredEarphones {
+                    Picker("Plug", selection: Binding($object.options.earphoneConnector, default: .jack35)) {
+                        ForEach(EarphoneConnector.allCases, id: \.self) { c in Text(c.displayName).tag(c) }
+                    }
+                }
+                if kind == .towel {
+                    Picker("Size", selection: Binding($object.options.towelSize, default: .medium)) {
+                        ForEach(TowelSize.allCases, id: \.self) { t in Text(t.displayName).tag(t) }
+                    }
+                }
+                if kind.supportsPattern {
+                    Picker("Pattern", selection: Binding($object.options.pattern, default: .plain)) {
+                        ForEach(ClothPattern.allCases, id: \.self) { p in Text(p.displayName).tag(p) }
                     }
                 }
                 if kind == .powerbank {
@@ -234,6 +281,18 @@ struct BagSection: View {
 
     var body: some View {
         let unit = trip.settings.weightUnit
+        Section("Travels as") {
+            if trip.luggageClassComesFromAllowance(bagID) {
+                LabeledContent("Travels as", value: "\(trip.luggageClass(ofBag: bagID).displayName) (from its allowance)")
+            } else {
+                Picker("Travels as", selection: luggageBinding) {
+                    ForEach(LuggageClass.allCases, id: \.self) { c in Text(c.displayName).tag(c) }
+                }
+                .pickerStyle(.segmented)
+                Text("The flatlay groups bags as checked or cabin luggage. Matching an allowance decides it.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
         Section("Airline allowance") {
             if trip.allowances.isEmpty {
                 Text("Add the airline's allowances in Trip Details, then match this bag to one.")
@@ -267,6 +326,13 @@ struct BagSection: View {
         }
     }
 
+    private var luggageBinding: Binding<LuggageClass> {
+        Binding(get: { trip.luggageClass(ofBag: bagID) }, set: { new in
+            guard let i = trip.index(of: bagID), trip.objects[i].options.luggageClass != new else { return }
+            trip.objects[i].options.luggageClass = new
+        })
+    }
+
     private struct FlightGroup {
         let flightID: UUID?
         let title: String
@@ -297,6 +363,66 @@ struct BagSection: View {
         if let g = a.maxWeightGrams { s += " · " + WeightFormat.string(grams: g, unit: unit, alwaysLarge: true) }
         if let t = trip.traveller(a.travellerID) { s += " · \(t.name)" }
         return s
+    }
+}
+
+/// A named cluster: its name, what's in it, and removing it.
+struct ClusterInspector: View {
+    @Binding var trip: Trip
+    let clusterID: UUID
+    let ui: TripUIState
+
+    var body: some View {
+        if let c = trip.cluster(clusterID) {
+            let unit = trip.settings.weightUnit
+            let members = trip.members(ofCluster: c.id)
+            Form {
+                Section {
+                    HStack(spacing: 10) {
+                        Image(systemName: "square.dashed.inset.filled")
+                            .font(.title2)
+                            .foregroundStyle(.secondary)
+                        VStack(alignment: .leading) {
+                            Text(c.displayName).font(.headline)
+                            Text("Cluster in \(trip.locationName(c.location))").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    CommitTextField(title: "Name", text: nameBinding, prompt: "Cluster")
+                }
+                Section("In this cluster") {
+                    if members.isEmpty {
+                        Text("Nothing yet. Drag things onto it in the sidebar or the 3D view.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    ForEach(members) { o in
+                        Button {
+                            ui.selection = o.id
+                        } label: {
+                            LabeledContent(o.displayName, value: WeightFormat.string(grams: grams(o), unit: unit))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if members.count > 1 {
+                        LabeledContent("Together",
+                                       value: WeightFormat.string(grams: members.reduce(0) { $0 + grams($1) }, unit: unit))
+                    }
+                }
+                Section {
+                    Button("Remove Cluster", role: .destructive) {
+                        ui.selection = nil
+                        trip.removeCluster(c.id)
+                    }
+                    Text("The things in it stay where they are.").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .formStyle(.grouped)
+        }
+    }
+
+    private func grams(_ o: PackObject) -> Int { o.isBag ? trip.forecastGrams(o.id) : o.ownWeightGrams }
+
+    private var nameBinding: Binding<String> {
+        Binding(get: { trip.cluster(clusterID)?.name ?? "" }, set: { trip.renameCluster(clusterID, to: $0) })
     }
 }
 

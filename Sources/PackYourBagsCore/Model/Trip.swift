@@ -34,6 +34,57 @@ public enum Outerwear: String, Codable, CaseIterable, Sendable {
     public var displayName: String { self == .jacket ? "Jacket" : "Coat" }
 }
 
+/// The plug on the end of wired earphones.
+public enum EarphoneConnector: String, Codable, CaseIterable, Sendable {
+    case jack35, usbC
+
+    public var displayName: String { self == .jack35 ? "3.5 mm jack" : "USB-C" }
+}
+
+/// Towels, folded.
+public enum TowelSize: String, Codable, CaseIterable, Sendable {
+    case small, medium, large
+
+    public var displayName: String {
+        switch self {
+        case .small: return "Small (hand towel)"
+        case .medium: return "Medium (bath towel)"
+        case .large: return "Large (beach towel)"
+        }
+    }
+
+    public var dimensions: Dimensions {
+        switch self {
+        case .small: return Dimensions(width: 25, depth: 17, height: 3)
+        case .medium: return Dimensions(width: 34, depth: 24, height: 5.5)
+        case .large: return Dimensions(width: 42, depth: 30, height: 7)
+        }
+    }
+
+    public var weightGrams: Int {
+        switch self {
+        case .small: return 150
+        case .medium: return 500
+        case .large: return 800
+        }
+    }
+}
+
+/// A shirt's fabric.
+public enum ClothPattern: String, Codable, CaseIterable, Sendable {
+    case plain, checkered
+
+    public var displayName: String { self == .plain ? "Plain" : "Checkered" }
+}
+
+/// Whether a Level 1 bag goes in the hold or comes into the cabin.
+public enum LuggageClass: String, Codable, CaseIterable, Sendable {
+    case checked, cabin
+
+    public var displayName: String { self == .checked ? "Checked" : "Cabin" }
+    public var groupTitle: String { self == .checked ? "Checked luggage" : "Cabin luggage" }
+}
+
 /// The options that only some kinds use. Every field is optional, so trip
 /// files stay readable when fields are added.
 public struct ObjectOptions: Codable, Equatable, Hashable, Sendable {
@@ -52,6 +103,14 @@ public struct ObjectOptions: Codable, Equatable, Hashable, Sendable {
     public var colourHex: String?
     /// Overrides the kind's size (Other item, or a bag of a particular make).
     public var dimensionsCm: Dimensions?
+    /// Wired earphones.
+    public var earphoneConnector: EarphoneConnector?
+    /// Towels.
+    public var towelSize: TowelSize?
+    /// Shirts.
+    public var pattern: ClothPattern?
+    /// Level 1 bags: checked or cabin, when no allowance says (nil: the kind's usual way).
+    public var luggageClass: LuggageClass?
 
     public init() {}
 
@@ -120,6 +179,8 @@ public struct PackObject: Identifiable, Equatable, Sendable {
     public var options: ObjectOptions
     /// Level 1 bags: the allowances this bag is matched to (at most one per flight).
     public var allowanceIDs: [UUID]
+    /// The named cluster it's grouped in, among the things in the same place.
+    public var clusterID: UUID?
 
     public init(id: UUID = UUID(), kind: ObjectKind, name: String? = nil, quantity: Int = 1,
                 location: Location = .unpacked, options: ObjectOptions? = nil) {
@@ -137,6 +198,7 @@ public struct PackObject: Identifiable, Equatable, Sendable {
         self.notes = ""
         self.options = opts
         self.allowanceIDs = []
+        self.clusterID = nil
     }
 
     public static func defaultName(_ kind: ObjectKind, _ options: ObjectOptions) -> String {
@@ -162,7 +224,7 @@ public struct PackObject: Identifiable, Equatable, Sendable {
 extension PackObject: Codable {
     private enum CodingKeys: String, CodingKey {
         case id, kind, name, quantity, location, weightGrams, weightWasWeighed, ownerID, isPacked, packLast, notes,
-             options, allowanceIDs
+             options, allowanceIDs, clusterID
     }
 
     public init(from decoder: Decoder) throws {
@@ -180,6 +242,7 @@ extension PackObject: Codable {
         packLast = try c.decodeIfPresent(Bool.self, forKey: .packLast) ?? kind.packLastByDefault
         notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
         allowanceIDs = try c.decodeIfPresent([UUID].self, forKey: .allowanceIDs) ?? []
+        clusterID = try c.decodeIfPresent(UUID.self, forKey: .clusterID)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -197,6 +260,26 @@ extension PackObject: Codable {
         try c.encode(notes, forKey: .notes)
         try c.encode(options, forKey: .options)
         try c.encode(allowanceIDs, forKey: .allowanceIDs)
+        try c.encodeIfPresent(clusterID, forKey: .clusterID)
+    }
+}
+
+/// A named group of things in one place (a bag, a traveller, or not packed yet), such as
+/// "Night things" inside a suitcase. Shown as a sub-cluster in the 3D views.
+public struct ItemCluster: Identifiable, Codable, Equatable, Hashable, Sendable {
+    public var id: UUID
+    public var name: String
+    public var location: Location
+
+    public init(id: UUID = UUID(), name: String, location: Location) {
+        self.id = id
+        self.name = name
+        self.location = location
+    }
+
+    public var displayName: String {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? "Cluster" : trimmed
     }
 }
 
@@ -323,6 +406,7 @@ public struct Trip: Equatable, Sendable {
     public var flights: [Flight]
     public var allowances: [BagAllowance]
     public var objects: [PackObject]
+    public var clusters: [ItemCluster]
     public var weighIns: [WeighIn]
     public var settings: TripSettings
 
@@ -336,6 +420,7 @@ public struct Trip: Equatable, Sendable {
         flights = []
         allowances = []
         objects = []
+        clusters = []
         weighIns = []
         settings = TripSettings()
     }
@@ -351,8 +436,8 @@ public struct Trip: Equatable, Sendable {
 
 extension Trip: Codable {
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, name, startDate, endDate, destinations, travellers, flights, allowances, objects, weighIns,
-             settings
+        case schemaVersion, name, startDate, endDate, destinations, travellers, flights, allowances, objects, clusters,
+             weighIns, settings
     }
 
     public init(from decoder: Decoder) throws {
@@ -366,6 +451,7 @@ extension Trip: Codable {
         flights = try c.decodeIfPresent([Flight].self, forKey: .flights) ?? []
         allowances = try c.decodeIfPresent([BagAllowance].self, forKey: .allowances) ?? []
         objects = try c.decodeIfPresent([PackObject].self, forKey: .objects) ?? []
+        clusters = try c.decodeIfPresent([ItemCluster].self, forKey: .clusters) ?? []
         weighIns = try c.decodeIfPresent([WeighIn].self, forKey: .weighIns) ?? []
         settings = try c.decodeIfPresent(TripSettings.self, forKey: .settings) ?? TripSettings()
     }
@@ -381,6 +467,7 @@ extension Trip: Codable {
         try c.encode(flights, forKey: .flights)
         try c.encode(allowances, forKey: .allowances)
         try c.encode(objects, forKey: .objects)
+        try c.encode(clusters, forKey: .clusters)
         try c.encode(weighIns, forKey: .weighIns)
         try c.encode(settings, forKey: .settings)
     }

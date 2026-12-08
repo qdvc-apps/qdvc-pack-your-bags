@@ -41,6 +41,38 @@ final class CatalogueTests: XCTestCase {
         XCTAssertEqual(t.object(gift)?.location, .inside(handbag))
     }
 
+    func testMoreKindsAndOptions() {
+        XCTAssertEqual(ObjectKind.allCases.count, 73)
+        XCTAssertTrue(ObjectKind.flipFlops.matches("thongs"))
+        XCTAssertTrue(ObjectKind.babyWipes.matches("diaper wipes"))
+        XCTAssertTrue(ObjectKind.wirelessEarphones.matches("AirPods"))
+        XCTAssertTrue(ObjectKind.throatLozenges.matches("cough drops"))
+        XCTAssertTrue(ObjectKind.sunglasses.matches("sunnies"))
+        XCTAssertTrue(ObjectKind.foreignCurrency.matches("cash"))
+        XCTAssertTrue(ObjectKind.sunscreen.isLiquid && ObjectKind.bodyLotion.isLiquid)
+        XCTAssertTrue(ObjectKind.babyWipes.isConsumable && ObjectKind.pills.isConsumable)
+        XCTAssertTrue(ObjectKind.babyJacket.isClothing && ObjectKind.sneakers.isClothing)
+        XCTAssertEqual(ObjectKind.sneakers.colourLabel, "Colour")
+        XCTAssertEqual(ObjectKind.comb.colourLabel, "Colour")
+        XCTAssertEqual(ObjectKind.sunglasses.colourLabel, "Frame colour")
+        XCTAssertTrue(ObjectKind.shirt.supportsPattern && ObjectKind.babyShirt.supportsPattern)
+        XCTAssertFalse(ObjectKind.trousers.supportsPattern)
+        XCTAssertEqual(ObjectKind.garbageBag.level, .bag2)
+
+        XCTAssertEqual(PackObject(kind: .wiredEarphones).options.earphoneConnector, .jack35)
+        var towel = ObjectOptions()
+        towel.towelSize = .large
+        XCTAssertEqual(ObjectKind.towel.dimensions(towel).width, 42)
+        XCTAssertEqual(ObjectKind.towel.defaultWeightGrams(towel), 800)
+        XCTAssertEqual(PackObject(kind: .towel).options.towelSize, .medium)
+
+        var t = Trip()
+        let suitcase = t.add(.suitcase)
+        let bin = t.add(.garbageBag, at: .inside(suitcase))
+        let socks = t.add(.socks, at: .inside(bin))
+        XCTAssertEqual(t.object(socks)?.location, .inside(bin), "A garbage bag holds dirty laundry")
+    }
+
     func testVariantsChangeWeightAndSize() {
         var o = ObjectOptions()
         o.suitcaseSize = .cabin
@@ -337,6 +369,123 @@ final class CodecAndTransformTests: XCTestCase {
     }
 }
 
+final class ClusterTests: XCTestCase {
+    func testClustersGroupThingsInAPlace() throws {
+        var t = Trip()
+        let suitcase = t.add(.suitcase)
+        let shirt = t.add(.shirt, at: .inside(suitcase))
+        let socks = t.add(.socks, at: .inside(suitcase))
+        let night = t.addCluster(named: "Night things", at: .inside(suitcase), containing: [shirt])
+        XCTAssertEqual(t.members(ofCluster: night).map(\.id), [shirt])
+        XCTAssertEqual(t.unclustered(at: .inside(suitcase)).map(\.id), [socks])
+        XCTAssertEqual(t.pathText(of: shirt), "Medium suitcase › Night things › Shirt")
+
+        // Assigning moves the thing to the cluster's place.
+        let comb = t.add(.comb)
+        try t.assign(comb, toCluster: night)
+        XCTAssertEqual(t.object(comb)?.location, .inside(suitcase))
+        XCTAssertEqual(t.clusterID(of: t.object(comb)!), night)
+        // Moving elsewhere leaves the cluster.
+        try t.move(comb, to: .unpacked)
+        XCTAssertNil(t.object(comb)?.clusterID)
+
+        // Flatlay: a sub-cluster region that takes drops into the cluster.
+        let layout = LayoutEngine.flatlay(t, grouping: .byBag)
+        let region = try XCTUnwrap(layout.regions.first { $0.id == "cluster-\(night)" })
+        XCTAssertEqual(region.destination, DropDestination(.inside(suitcase), cluster: night))
+        XCTAssertGreaterThanOrEqual(region.level, 2)
+        let p = try XCTUnwrap(layout.placement(for: shirt))
+        XCTAssertTrue(region.contains(x: p.x, z: p.z))
+        XCTAssertEqual(p.y, region.surfaceY, accuracy: 1e-9, "Standing on the sub-cluster's platform")
+        XCTAssertEqual(LayoutEngine.dropDestination(in: layout, trip: t, x: region.centreX, z: region.maxZ - 0.01,
+                                                    dragging: socks),
+                       DropDestination(.inside(suitcase), cluster: night))
+
+        // Removing the bag keeps the cluster, now with the things not packed yet.
+        t.remove(suitcase)
+        XCTAssertEqual(t.cluster(night)?.location, .unpacked)
+        XCTAssertEqual(t.members(ofCluster: night).map(\.id), [shirt])
+
+        // Copies keep clusters, with new identities.
+        let copy = t.copyForNewTrip(named: "Again")
+        XCTAssertEqual(copy.clusters.count, 1)
+        XCTAssertNotEqual(copy.clusters[0].id, night)
+        XCTAssertEqual(copy.members(ofCluster: copy.clusters[0].id).count, 1)
+
+        // Saved and read back.
+        let back = try TripCodec.decode(try TripCodec.encode(t))
+        XCTAssertEqual(back.clusters, t.clusters)
+        XCTAssertEqual(back.object(shirt)?.clusterID, night)
+
+        t.removeCluster(night)
+        XCTAssertNil(t.object(shirt)?.clusterID)
+        XCTAssertNotNil(t.object(shirt), "Removing a cluster keeps its things")
+    }
+
+    func testBagsWithContentsBecomeSubClusters() throws {
+        var t = Trip()
+        let suitcase = t.add(.suitcase)
+        let pouch = t.add(.pouch, at: .inside(suitcase))
+        let brush = t.add(.toothbrush, at: .inside(pouch))
+        let emptyPouch = t.add(.pouch, at: .inside(suitcase))
+        let layout = LayoutEngine.flatlay(t, grouping: .byBag)
+        let sub = try XCTUnwrap(layout.regions.first { $0.id == "bag-\(pouch)" })
+        XCTAssertEqual(sub.dropTarget, .inside(pouch))
+        for id in [pouch, brush] {
+            let p = try XCTUnwrap(layout.placement(for: id))
+            XCTAssertTrue(sub.contains(x: p.x, z: p.z))
+        }
+        XCTAssertFalse(layout.regions.contains { $0.id == "bag-\(emptyPouch)" }, "An empty pouch is just a thing")
+    }
+
+    func testLuggageClassGroups() throws {
+        var t = Trip()
+        let big = t.add(.suitcase)
+        let backpack = t.add(.backpack)
+        let pram = t.add(.pramBag)
+        XCTAssertEqual(t.luggageClass(ofBag: big), .checked)
+        XCTAssertEqual(t.luggageClass(ofBag: backpack), .cabin)
+        XCTAssertEqual(t.luggageClass(ofBag: pram), .checked)
+
+        let layout = LayoutEngine.flatlay(t, grouping: .byBag)
+        let checked = try XCTUnwrap(layout.regions.first { $0.id == "class-checked" })
+        let cabin = try XCTUnwrap(layout.regions.first { $0.id == "class-cabin" })
+        XCTAssertEqual(checked.level, 0)
+        XCTAssertNil(checked.dropTarget)
+        XCTAssertTrue(checked.subtitle.hasPrefix("2 bags"))
+        for (id, mat) in [(big, checked), (pram, checked), (backpack, cabin)] {
+            let p = try XCTUnwrap(layout.placement(for: id))
+            XCTAssertTrue(mat.contains(x: p.x, z: p.z))
+        }
+        // Chosen by hand, then decided by an allowance.
+        if let i = t.index(of: backpack) { t.objects[i].options.luggageClass = .checked }
+        XCTAssertEqual(t.luggageClass(ofBag: backpack), .checked)
+        t.allowances.append(BagAllowance(name: "Carry-on", kind: .cabin))
+        t.match(bag: backpack, flight: nil, to: t.allowances[0].id)
+        XCTAssertEqual(t.luggageClass(ofBag: backpack), .cabin)
+        XCTAssertTrue(t.luggageClassComesFromAllowance(backpack))
+        // The packed view groups the closed bags the same way.
+        XCTAssertTrue(LayoutEngine.packed(t, focus: nil).regions.contains { $0.id == "class-checked" })
+    }
+
+    func testTallThingsDontHideLabelsBehindThem() {
+        var t = Trip()
+        for _ in 0..<4 { t.add(.suitcase) }
+        t.add(.backpack)
+        t.add(.travelPram)
+        let layout = LayoutEngine.flatlay(t, grouping: .byBag)
+        for r in layout.regions where !r.isDropZone {
+            let labelZ = r.maxZ - LayoutEngine.footer(level: r.level) * 0.36
+            for p in layout.placements where p.x + p.footprintWidth / 2 > r.minX && p.x - p.footprintWidth / 2 < r.maxX {
+                let back = p.z - p.footprintDepth / 2
+                guard back > r.maxZ else { continue }
+                XCTAssertGreaterThanOrEqual(back - labelZ, 0.75 * (p.y + p.height) - 0.03,
+                                            "\(r.title)'s label is hidden by something in front")
+            }
+        }
+    }
+}
+
 final class LayoutTests: XCTestCase {
     func testFlatlayPlacesEveryObjectWithoutOverlap() {
         var t = Trip()
@@ -369,8 +518,13 @@ final class LayoutTests: XCTestCase {
         XCTAssertEqual(open.footprintWidth, 2 * 0.44 + 0.015, accuracy: 1e-9, "Lid beside the base")
         XCTAssertEqual(open.height, 0.135, accuracy: 1e-9, "Half the depth")
         XCTAssertEqual(layout.placement(for: weekender)?.pose, .standing)
-        // Everything stands on a cluster's platform, and the labels are on the front edge.
-        XCTAssertTrue(layout.placements.allSatisfy { $0.y == LayoutEngine.platformHeight })
+        // Everything stands on the platform of the innermost region around it, and the labels
+        // are on the front edge.
+        for p in layout.placements {
+            let around = layout.regions.filter { $0.contains(x: p.x, z: p.z) }
+            let innermost = around.max { $0.level < $1.level }
+            XCTAssertEqual(p.y, innermost?.surfaceY ?? -1, accuracy: 1e-9)
+        }
         XCTAssertTrue(layout.regions.allSatisfy { $0.labelEdge == .front })
         for r in layout.regions {
             for p in layout.placements where r.contains(x: p.x, z: p.z) {

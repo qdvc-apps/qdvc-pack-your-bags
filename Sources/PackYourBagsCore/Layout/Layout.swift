@@ -28,7 +28,20 @@ public struct Placement: Equatable, Sendable {
     }
 }
 
+/// Where a dropped object goes: a place, and optionally one of that place's named clusters.
+public struct DropDestination: Equatable, Hashable, Sendable {
+    public var location: Location
+    public var clusterID: UUID?
+
+    public init(_ location: Location, cluster: UUID? = nil) {
+        self.location = location
+        self.clusterID = cluster
+    }
+}
+
 /// A labelled area on the table: a group in the flatlay, or a place to drop things.
+/// Areas nest: a checked or cabin luggage mat (level 0) holds clusters (level 1), which hold
+/// sub-clusters (level 2 and deeper). Each stands on the surface of the one around it.
 public struct LayoutRegion: Equatable, Sendable, Identifiable {
     public enum LabelEdge: Sendable { case back, front }
 
@@ -41,15 +54,25 @@ public struct LayoutRegion: Equatable, Sendable, Identifiable {
     public var depth: Double
     /// Where an object dropped here goes, if anywhere.
     public var dropTarget: Location?
+    /// The named cluster an object dropped here joins, if any.
+    public var dropCluster: UUID? = nil
     /// Labels go on the edge nearest the viewer, so the objects never hide them.
     public var labelEdge: LabelEdge
     /// Drawn as a flat "drop here" zone rather than a raised grey platform.
     public var isDropZone: Bool
+    /// 0: a checked or cabin luggage mat; 1: a cluster; 2 and up: sub-clusters.
+    public var level: Int = 1
+    /// Height of the surface the platform stands on.
+    public var baseY: Double = 0
+    public var thickness: Double = LayoutEngine.platformHeight
 
     public var maxX: Double { minX + width }
     public var maxZ: Double { minZ + depth }
     public var centreX: Double { minX + width / 2 }
     public var centreZ: Double { minZ + depth / 2 }
+    /// The platform's top, where its objects and label rest.
+    public var surfaceY: Double { isDropZone ? 0 : baseY + thickness }
+    public var destination: DropDestination? { dropTarget.map { DropDestination($0, cluster: dropCluster) } }
 
     public func contains(x: Double, z: Double) -> Bool {
         x >= minX && x <= maxX && z >= minZ && z <= maxZ
@@ -86,13 +109,57 @@ public enum FlatlayGrouping: String, CaseIterable, Sendable {
 }
 
 public enum LayoutEngine {
-    static let gap = 0.03
-    static let padding = 0.05
-    /// Room for the label, along the front edge of a cluster.
-    static let footer = 0.07
-    static let groupGap = 0.12
-    /// How high a cluster's platform is; everything on it is raised by this much.
+    /// How high a cluster's platform is.
     public static let platformHeight = 0.014
+
+    /// Spacing, label room and platform thickness for each level of nesting.
+    struct Style {
+        var pad: Double
+        var footer: Double
+        var thickness: Double
+        var columnGap: Double
+        var rowGap: Double
+        var rowFactor: Double
+        var minWidth: Double
+        var minDepth: Double
+        var titleSize: Double
+        var subtitleSize: Double
+    }
+
+    static let rootStyle = Style(pad: 0, footer: 0, thickness: 0, columnGap: 0.24, rowGap: 0.26, rowFactor: 1.6,
+                                 minWidth: 0, minDepth: 0, titleSize: 0, subtitleSize: 0)
+
+    static func style(level: Int) -> Style {
+        switch level {
+        case ..<1:
+            return Style(pad: 0.07, footer: 0.13, thickness: 0.005, columnGap: 0.16, rowGap: 0.2, rowFactor: 1.7,
+                         minWidth: 0.6, minDepth: 0.2, titleSize: titleSize(level: 0), subtitleSize: subtitleSize(level: 0))
+        case 1:
+            return Style(pad: 0.05, footer: 0.095, thickness: platformHeight, columnGap: 0.035, rowGap: 0.035,
+                         rowFactor: 1.35, minWidth: 0.36, minDepth: 0.12, titleSize: titleSize(level: 1),
+                         subtitleSize: subtitleSize(level: 1))
+        default:
+            return Style(pad: 0.028, footer: 0.062, thickness: 0.008, columnGap: 0.03, rowGap: 0.03, rowFactor: 1.3,
+                         minWidth: 0.2, minDepth: 0.07, titleSize: titleSize(level: 2), subtitleSize: subtitleSize(level: 2))
+        }
+    }
+
+    /// Label sizes in metres (the 3D view draws them at these sizes).
+    public static func titleSize(level: Int) -> Double { level <= 0 ? 0.064 : (level == 1 ? 0.045 : 0.031) }
+    public static func subtitleSize(level: Int) -> Double { level <= 0 ? 0.042 : (level == 1 ? 0.032 : 0.023) }
+    /// Room along a region's front edge for its label.
+    public static func footer(level: Int) -> Double { style(level: level).footer }
+
+    /// Roughly how wide a label is, so a platform can be made wide enough for it.
+    static func labelWidth(_ title: String, _ subtitle: String, _ st: Style) -> Double {
+        var w = Double(title.count) * st.titleSize * 0.6 + 0.06
+        if !subtitle.isEmpty { w += Double(subtitle.count) * st.subtitleSize * 0.56 + 0.03 }
+        return w
+    }
+
+    /// In the angled view, something of height h hides about 0.8 h of the table behind it, so
+    /// rows are spaced at least that far apart and the labels behind stay readable.
+    static let occlusion = 0.8
 
     /// Footprint and height in metres for an object in a pose.
     public static func posedSize(_ o: PackObject, _ pose: RestPose) -> (width: Double, depth: Double, height: Double) {
@@ -107,105 +174,150 @@ public enum LayoutEngine {
     }
 
     /// Level 1 bags stand, as they would when packed, except suitcases, which lie open
-    /// unless `closed` (the packed view's row of bags).
+    /// unless `closed` (the packed view's bags).
     static func restingPose(_ o: PackObject, closed: Bool = false) -> RestPose {
         guard o.level == .bag1 else { return .flat }
         return o.kind == .suitcase && !closed ? .open : .standing
     }
 
-    // MARK: Packing rectangles into rows
+    // MARK: Nodes: objects and groups of them
 
-    struct Packed {
-        var origins: [Int: (x: Double, z: Double)]
-        var width: Double
-        var depth: Double
+    indirect enum Node {
+        case object(PackObject, RestPose)
+        case group(Group)
     }
-
-    /// Places rectangles left to right in rows no wider than `maxRowWidth`, keeping their order.
-    static func shelfPack(_ sizes: [(w: Double, d: Double)], maxRowWidth: Double, gap: Double) -> Packed {
-        var origins: [Int: (x: Double, z: Double)] = [:]
-        var x = 0.0, z = 0.0, rowDepth = 0.0, width = 0.0
-        for (i, s) in sizes.enumerated() {
-            if x > 0 && x + s.w > maxRowWidth {
-                z += rowDepth + gap
-                x = 0
-                rowDepth = 0
-            }
-            origins[i] = (x, z)
-            x += s.w + gap
-            rowDepth = max(rowDepth, s.d)
-            width = max(width, x - gap)
-        }
-        return Packed(origins: origins, width: width, depth: sizes.isEmpty ? 0 : z + rowDepth)
-    }
-
-    // MARK: Groups
 
     struct Group {
         var id: String
         var title: String
         var subtitle: String = ""
-        var members: [(PackObject, RestPose)]
-        var dropTarget: Location?
+        var level: Int
+        var members: [Node]
+        var drop: DropDestination?
     }
 
-    /// Lays out a group's members in tidy rows (biggest first, bags before the rest) and
-    /// returns the placements relative to the group's top-left corner, plus the group's size.
-    static func layOut(_ g: Group) -> (placements: [Placement], width: Double, depth: Double) {
-        let sorted = g.members.enumerated().sorted { a, b in
-            let ra = rank(a.element.0), rb = rank(b.element.0)
+    /// A node laid out with its top-left corner at the origin.
+    struct Laid {
+        var placements: [Placement]
+        var regions: [LayoutRegion]
+        var width: Double
+        var depth: Double
+        /// How far behind its back edge it can hide the table (and labels) in the angled view.
+        var hide: Double
+    }
+
+    static func layOut(_ node: Node) -> Laid {
+        switch node {
+        case .object(let o, let pose):
+            let s = posedSize(o, pose)
+            let p = Placement(objectID: o.id, x: s.width / 2, z: s.depth / 2, y: 0, pose: pose,
+                              footprintWidth: s.width, footprintDepth: s.depth, height: s.height)
+            return Laid(placements: [p], regions: [], width: s.width, depth: s.depth, hide: occlusion * s.height)
+        case .group(let g):
+            return layOut(g, root: false)
+        }
+    }
+
+    static func sortRank(_ node: Node) -> Int {
+        switch node {
+        case .object(let o, _): return o.level == .bag1 ? 0 : 2
+        case .group: return 1
+        }
+    }
+
+    /// Lays out a group's members in rows (a Level 1 bag first, then clusters, then the rest;
+    /// tall things to the back, then the biggest first), on a platform with the label along the front edge.
+    static func layOut(_ g: Group, root: Bool) -> Laid {
+        let st = root ? rootStyle : style(level: g.level)
+        let laid = g.members.map { layOut($0) }
+        // Tall things go to the back (so they hide nothing), then the biggest first.
+        func tallness(_ i: Int) -> Int { Int((laid[i].hide / 0.1).rounded(.down)) }
+        let order = g.members.indices.sorted { a, b in
+            let ra = sortRank(g.members[a]), rb = sortRank(g.members[b])
             if ra != rb { return ra < rb }
-            let sa = posedSize(a.element.0, a.element.1), sb = posedSize(b.element.0, b.element.1)
-            let areaA = sa.width * sa.depth, areaB = sb.width * sb.depth
-            return areaA != areaB ? areaA > areaB : a.offset < b.offset
-        }.map(\.element)
-        let sizes = sorted.map { posedSize($0.0, $0.1) }
-        let area = sizes.reduce(0.0) { $0 + ($1.width + gap) * ($1.depth + gap) }
-        let widest = sizes.map(\.width).max() ?? 0
-        let maxRow = max(widest, max(0.45, area.squareRoot() * 1.35))
-        let packed = shelfPack(sizes.map { (w: $0.width, d: $0.depth) }, maxRowWidth: maxRow, gap: gap)
-        let titleWidth = Double(max(g.title.count, g.subtitle.count / 2)) * 0.021 + 0.05
-        let width = max(packed.width + 2 * padding, titleWidth, 0.35)
-        let depth = max(packed.depth, 0.12) + 2 * padding + footer
-        var out: [Placement] = []
-        for (i, m) in sorted.enumerated() {
-            let s = sizes[i]
-            let o = packed.origins[i] ?? (0, 0)
-            out.append(Placement(objectID: m.0.id, x: padding + o.x + s.width / 2, z: padding + o.z + s.depth / 2,
-                                 y: platformHeight, pose: m.1, footprintWidth: s.width, footprintDepth: s.depth,
-                                 height: s.height))
+            let ta = tallness(a), tb = tallness(b)
+            if ta != tb { return ta > tb }
+            let areaA = laid[a].width * laid[a].depth, areaB = laid[b].width * laid[b].depth
+            return abs(areaA - areaB) > 1e-9 ? areaA > areaB : a < b
         }
-        return (out, width, depth)
-    }
-
-    static func rank(_ o: PackObject) -> Int {
-        switch o.level {
-        case .bag1: return 0
-        case .bag2: return 1
-        case .item: return 2
-        }
-    }
-
-    /// Arranges whole groups in rows and builds the scene.
-    static func arrange(_ groups: [Group], originX: Double = 0, originZ: Double = 0,
-                        into layout: inout SceneLayout) {
-        let laid = groups.map { layOut($0) }
-        let area = laid.reduce(0.0) { $0 + ($1.width + groupGap) * ($1.depth + groupGap) }
+        // Rows, left to right.
+        let area = laid.reduce(0.0) { $0 + ($1.width + st.columnGap) * ($1.depth + st.rowGap) }
         let widest = laid.map(\.width).max() ?? 0
-        let maxRow = max(widest, area.squareRoot() * 1.6)
-        let packed = shelfPack(laid.map { (w: $0.width, d: $0.depth) }, maxRowWidth: maxRow, gap: groupGap)
-        for (i, g) in groups.enumerated() {
-            let o = packed.origins[i] ?? (0, 0)
-            let gx = originX + o.x, gz = originZ + o.z
-            layout.regions.append(LayoutRegion(id: g.id, title: g.title, subtitle: g.subtitle, minX: gx, minZ: gz,
-                                               width: laid[i].width, depth: laid[i].depth, dropTarget: g.dropTarget,
-                                               labelEdge: .front, isDropZone: false))
-            for var p in laid[i].placements {
-                p.x += gx
-                p.z += gz
-                layout.placements.append(p)
+        let maxRow = max(widest, max(root ? 0 : st.minWidth, area.squareRoot() * st.rowFactor))
+        var rows: [[Int]] = []
+        var x = 0.0
+        for i in order {
+            if rows.isEmpty || (x > 0 && x + laid[i].width > maxRow) {
+                rows.append([])
+                x = 0
+            }
+            rows[rows.count - 1].append(i)
+            x += laid[i].width + st.columnGap
+        }
+        // Each row far enough behind the next that the next row's tall things don't hide its labels.
+        var origins: [Int: (x: Double, z: Double)] = [:]
+        var z = 0.0, packedWidth = 0.0, packedDepth = 0.0
+        for (r, row) in rows.enumerated() {
+            if r > 0 {
+                // Only clusters have labels to keep clear; a row of plain things needs the usual gap.
+                let labelled = rows[r - 1].contains { if case .group = g.members[$0] { return true } else { return false } }
+                let hiding = labelled ? (row.map { laid[$0].hide }.max() ?? 0) : 0
+                z += max(st.rowGap, hiding)
+            }
+            var rx = 0.0, depth = 0.0
+            for i in row {
+                origins[i] = (rx, z)
+                rx += laid[i].width + st.columnGap
+                depth = max(depth, laid[i].depth)
+            }
+            packedWidth = max(packedWidth, rx - st.columnGap)
+            z += depth
+            packedDepth = z
+        }
+
+        let inset = root ? 0 : st.pad
+        let lift = root ? 0 : st.thickness
+        var placements: [Placement] = []
+        var regions: [LayoutRegion] = []
+        for (i, part) in laid.enumerated() {
+            let o = origins[i] ?? (0, 0)
+            for var p in part.placements {
+                p.x += inset + o.x
+                p.z += inset + o.z
+                p.y += lift
+                placements.append(p)
+            }
+            for var r in part.regions {
+                r.minX += inset + o.x
+                r.minZ += inset + o.z
+                r.baseY += lift
+                regions.append(r)
             }
         }
+        // A member deep inside hides less of what's behind this group's back edge.
+        let hide = laid.indices.map { i in
+            laid[i].hide + occlusion * lift - inset - (origins[i]?.z ?? 0)
+        }.max() ?? 0
+        if root {
+            return Laid(placements: placements, regions: regions, width: packedWidth, depth: packedDepth, hide: hide)
+        }
+        let width = max(packedWidth + 2 * st.pad, labelWidth(g.title, g.subtitle, st), st.minWidth)
+        let depth = st.pad + max(packedDepth, st.minDepth) + st.pad * 0.6 + st.footer
+        let own = LayoutRegion(id: g.id, title: g.title, subtitle: g.subtitle, minX: 0, minZ: 0, width: width,
+                               depth: depth, dropTarget: g.drop?.location, dropCluster: g.drop?.clusterID,
+                               labelEdge: .front, isDropZone: false, level: g.level, baseY: 0,
+                               thickness: st.thickness)
+        return Laid(placements: placements, regions: [own] + regions, width: width, depth: depth,
+                    hide: max(hide, occlusion * st.thickness))
+    }
+
+    /// Lays out the top-level nodes in rows and builds the scene.
+    static func scene(_ nodes: [Node]) -> SceneLayout {
+        let laid = layOut(Group(id: "root", title: "", level: -1, members: nodes, drop: nil), root: true)
+        var layout = SceneLayout(placements: laid.placements, regions: laid.regions, minX: 0, minZ: 0, maxX: 0,
+                                 maxZ: 0, maxHeight: 0)
+        finish(&layout)
+        return layout
     }
 
     static func finish(_ layout: inout SceneLayout) {
@@ -226,50 +338,101 @@ public enum LayoutEngine {
         layout.maxX = maxX
         layout.minZ = minZ
         layout.maxZ = maxZ
-        layout.maxHeight = layout.placements.map(\.height).max() ?? 0
+        layout.maxHeight = layout.placements.map { $0.y + $0.height }.max() ?? 0
+    }
+
+    // MARK: Building the groups
+
+    static func countText(_ n: Int) -> String { n == 1 ? "1 thing" : "\(n) things" }
+
+    /// The things in a place, as nodes for a group of level `level - 1`: its named clusters (as
+    /// groups at `level`), then everything else. With `expand`, a bag with things in it becomes a
+    /// sub-cluster showing them; otherwise it's shown closed.
+    static func contents(_ trip: Trip, at location: Location, level: Int, expand: Bool) -> [Node] {
+        func shown(_ o: PackObject) -> Bool { !(location == .unpacked && o.level == .bag1) }
+        var out: [Node] = []
+        for c in trip.clusters(at: location) {
+            let members = trip.members(ofCluster: c.id).filter(shown)
+            out.append(.group(Group(id: "cluster-\(c.id)", title: c.displayName,
+                                    subtitle: members.isEmpty ? "Drop things here" : countText(members.count),
+                                    level: level,
+                                    members: members.map { node(trip, $0, level: level + 1, expand: expand) },
+                                    drop: DropDestination(location, cluster: c.id))))
+        }
+        for o in trip.unclustered(at: location) where shown(o) {
+            out.append(node(trip, o, level: level, expand: expand))
+        }
+        return out
+    }
+
+    static func node(_ trip: Trip, _ o: PackObject, level: Int, expand: Bool) -> Node {
+        let pose = restingPose(o)
+        guard expand, o.isBag, !trip.children(of: o.id).isEmpty else { return .object(o, pose) }
+        return .group(Group(id: "bag-\(o.id)", title: o.displayName,
+                            subtitle: o.level == .bag1 ? weightSubtitle(trip, o.id) : "",
+                            level: level,
+                            members: [Node.object(o, pose)] + contents(trip, at: .inside(o.id), level: level + 1, expand: true),
+                            drop: DropDestination(.inside(o.id))))
+    }
+
+    /// Root bags grouped under "Checked luggage" and "Cabin luggage" mats. `bag` makes each bag's cluster.
+    static func luggageClasses(_ trip: Trip, bag: (PackObject) -> Group) -> [Node] {
+        LuggageClass.allCases.compactMap { cls -> Node? in
+            let bags = trip.rootBags.filter { trip.luggageClass(ofBag: $0.id) == cls }
+            guard !bags.isEmpty else { return nil }
+            let grams = bags.reduce(0) { $0 + trip.estimatedCurrentGrams($1.id) }
+            let count = bags.count == 1 ? "1 bag" : "\(bags.count) bags"
+            let weight = WeightFormat.string(grams: grams, unit: trip.settings.weightUnit, alwaysLarge: true)
+            return Node.group(Group(id: "class-\(cls.rawValue)", title: cls.groupTitle, subtitle: "\(count) · \(weight)",
+                                    level: 0, members: bags.map { Node.group(bag($0)) }, drop: nil))
+        }
     }
 
     // MARK: Flatlay
 
-    /// Every object in the trip laid out flat, grouped.
+    /// Every object in the trip laid out flat, grouped. By bag, the bags' clusters sit on
+    /// checked and cabin luggage mats, and bags inside them (and named clusters) are sub-clusters.
     public static func flatlay(_ trip: Trip, grouping: FlatlayGrouping) -> SceneLayout {
-        var layout = SceneLayout(placements: [], regions: [], minX: 0, minZ: 0, maxX: 0, maxZ: 0, maxHeight: 0)
-        func members(_ list: [PackObject]) -> [(PackObject, RestPose)] {
-            list.map { ($0, restingPose($0)) }
-        }
-        var groups: [Group] = []
+        var nodes: [Node] = []
         switch grouping {
         case .byBag:
-            for bag in trip.rootBags {
-                groups.append(Group(id: "bag-\(bag.id)", title: bag.displayName,
-                                    subtitle: weightSubtitle(trip, bag.id),
-                                    members: members([bag] + trip.descendants(of: bag.id)), dropTarget: .inside(bag.id)))
+            nodes += luggageClasses(trip) { bag in
+                Group(id: "bag-\(bag.id)", title: bag.displayName, subtitle: weightSubtitle(trip, bag.id), level: 1,
+                      members: [Node.object(bag, restingPose(bag))]
+                          + contents(trip, at: .inside(bag.id), level: 2, expand: true),
+                      drop: DropDestination(.inside(bag.id)))
             }
             for t in trip.travellers {
-                let worn = trip.worn(by: t.id).flatMap { [$0] + trip.descendants(of: $0.id) }
-                groups.append(Group(id: "worn-\(t.id)", title: "Worn by \(t.name)", members: members(worn),
-                                    dropTarget: .worn(t.id)))
+                nodes.append(.group(Group(id: "worn-\(t.id)", title: "Worn by \(t.name)", level: 1,
+                                          members: contents(trip, at: .worn(t.id), level: 2, expand: true),
+                                          drop: DropDestination(.worn(t.id)))))
             }
-            let loose = trip.unpackedObjects.filter { $0.level != .bag1 }.flatMap { [$0] + trip.descendants(of: $0.id) }
-            groups.append(Group(id: "unpacked", title: "Not packed yet", members: members(loose), dropTarget: .unpacked))
+            nodes.append(.group(Group(id: "unpacked", title: "Not packed yet", level: 1,
+                                      members: contents(trip, at: .unpacked, level: 2, expand: true),
+                                      drop: DropDestination(.unpacked))))
         case .byCategory:
             for cat in ObjectCategory.allCases {
                 let list = trip.objects.filter { $0.kind.category == cat }
                 if !list.isEmpty {
-                    groups.append(Group(id: "cat-\(cat.rawValue)", title: cat.displayName, members: members(list)))
+                    nodes.append(.group(Group(id: "cat-\(cat.rawValue)", title: cat.displayName, level: 1,
+                                              members: list.map { .object($0, restingPose($0)) })))
                 }
             }
         case .byOwner:
             for t in trip.travellers {
                 let list = trip.objects.filter { $0.ownerID == t.id }
-                if !list.isEmpty { groups.append(Group(id: "owner-\(t.id)", title: t.name, members: members(list))) }
+                if !list.isEmpty {
+                    nodes.append(.group(Group(id: "owner-\(t.id)", title: t.name, level: 1,
+                                              members: list.map { .object($0, restingPose($0)) })))
+                }
             }
             let shared = trip.objects.filter { $0.ownerID == nil || trip.traveller($0.ownerID) == nil }
-            if !shared.isEmpty { groups.append(Group(id: "owner-none", title: "Shared", members: members(shared))) }
+            if !shared.isEmpty {
+                nodes.append(.group(Group(id: "owner-none", title: "Shared", level: 1,
+                                          members: shared.map { .object($0, restingPose($0)) })))
+            }
         }
-        arrange(groups, into: &layout)
-        finish(&layout)
-        return layout
+        return scene(nodes)
     }
 
     static func weightSubtitle(_ trip: Trip, _ bagID: UUID) -> String {
@@ -283,61 +446,26 @@ public enum LayoutEngine {
 
     // MARK: Packed
 
-    /// The packed view: Level 1 bags standing in a row (closed), with what's worn and what's
-    /// not packed yet in front. With `focus`, the contents of that bag instead, laid out flat,
-    /// with its own Level 2 bags closed.
+    /// The packed view: Level 1 bags standing (closed) on checked and cabin luggage mats, with
+    /// what's worn and what's not packed yet beside them. With `focus`, the contents of that bag
+    /// instead, laid out flat, with its own bags closed.
     public static func packed(_ trip: Trip, focus: UUID?) -> SceneLayout {
         if let focus, let container = trip.object(focus), container.isBag {
             return packedInside(trip, container)
         }
-        var layout = SceneLayout(placements: [], regions: [], minX: 0, minZ: 0, maxX: 0, maxZ: 0, maxHeight: 0)
-        // The row of bags.
-        var x = 0.0
-        var deepest = 0.0
-        for bag in trip.rootBags {
-            let s = posedSize(bag, .standing)
-            layout.placements.append(Placement(objectID: bag.id, x: x + s.width / 2, z: 0, y: platformHeight,
-                                               pose: .standing, footprintWidth: s.width, footprintDepth: s.depth,
-                                               height: s.height))
-            let w = max(s.width + 0.08, 0.3)
-            layout.regions.append(LayoutRegion(id: "bag-\(bag.id)", title: bag.displayName,
-                                               subtitle: weightSubtitle(trip, bag.id),
-                                               minX: x + s.width / 2 - w / 2, minZ: -s.depth / 2 - 0.04, width: w,
-                                               depth: s.depth + 0.04 + 0.12, dropTarget: .inside(bag.id),
-                                               labelEdge: .front, isDropZone: false))
-            x += max(s.width, 0.22) + 0.16
-            deepest = max(deepest, s.depth)
+        var nodes = luggageClasses(trip) { bag in
+            Group(id: "bag-\(bag.id)", title: bag.displayName, subtitle: weightSubtitle(trip, bag.id), level: 1,
+                  members: [.object(bag, .standing)], drop: DropDestination(.inside(bag.id)))
         }
-        // Re-centre the row on x = 0.
-        let shift = -(x - 0.16) / 2
-        for i in layout.placements.indices { layout.placements[i].x += shift }
-        for i in layout.regions.indices { layout.regions[i].minX += shift }
-
-        // In front: worn things, and things not packed yet (organisers closed).
-        var groups: [Group] = []
         for t in trip.travellers {
-            groups.append(Group(id: "worn-\(t.id)", title: "Worn by \(t.name)",
-                                members: trip.worn(by: t.id).map { ($0, RestPose.flat) }, dropTarget: .worn(t.id)))
+            nodes.append(.group(Group(id: "worn-\(t.id)", title: "Worn by \(t.name)", level: 1,
+                                      members: contents(trip, at: .worn(t.id), level: 2, expand: false),
+                                      drop: DropDestination(.worn(t.id)))))
         }
-        let loose = trip.unpackedObjects.filter { $0.level != .bag1 }
-        groups.append(Group(id: "unpacked", title: "Not packed yet", members: loose.map { ($0, RestPose.flat) },
-                            dropTarget: .unpacked))
-        var front = SceneLayout(placements: [], regions: [], minX: 0, minZ: 0, maxX: 0, maxZ: 0, maxHeight: 0)
-        arrange(groups, into: &front)
-        let frontWidth = front.regions.map(\.maxX).max() ?? 0
-        let startZ = deepest / 2 + 0.24
-        for var p in front.placements {
-            p.x -= frontWidth / 2
-            p.z += startZ
-            layout.placements.append(p)
-        }
-        for var r in front.regions {
-            r.minX -= frontWidth / 2
-            r.minZ += startZ
-            layout.regions.append(r)
-        }
-        finish(&layout)
-        return layout
+        nodes.append(.group(Group(id: "unpacked", title: "Not packed yet", level: 1,
+                                  members: contents(trip, at: .unpacked, level: 2, expand: false),
+                                  drop: DropDestination(.unpacked))))
+        return scene(nodes)
     }
 
     static func packedInside(_ trip: Trip, _ container: PackObject) -> SceneLayout {
@@ -345,49 +473,62 @@ public enum LayoutEngine {
         // The container itself, on the left (a suitcase lies open).
         let pose = restingPose(container)
         let cs = posedSize(container, pose)
-        let contents = trip.children(of: container.id).map { ($0, restingPose($0)) }
         let group = Group(id: "inside-\(container.id)", title: "Inside \(container.displayName)",
-                          subtitle: container.isBag ? weightSubtitle(trip, container.id) : "",
-                          members: contents, dropTarget: .inside(container.id))
-        let laid = layOut(group)
+                          subtitle: container.isBag ? weightSubtitle(trip, container.id) : "", level: 1,
+                          members: contents(trip, at: .inside(container.id), level: 2, expand: false),
+                          drop: DropDestination(.inside(container.id)))
+        let laid = layOut(group, root: false)
         let regionZ = -laid.depth / 2
-        layout.placements.append(Placement(objectID: container.id, x: -cs.width / 2 - 0.1, z: 0, pose: pose,
+        layout.placements.append(Placement(objectID: container.id, x: -cs.width / 2 - 0.12, z: 0, pose: pose,
                                            footprintWidth: cs.width, footprintDepth: cs.depth, height: cs.height))
-        layout.regions.append(LayoutRegion(id: group.id, title: group.title, subtitle: group.subtitle, minX: 0,
-                                           minZ: regionZ, width: laid.width, depth: laid.depth,
-                                           dropTarget: .inside(container.id), labelEdge: .back, isDropZone: false))
         for var p in laid.placements {
             p.z += regionZ
             layout.placements.append(p)
         }
+        for var r in laid.regions {
+            r.minZ += regionZ
+            layout.regions.append(r)
+        }
         // Drop zones on the right: up one level, and out of the bag altogether.
         var zoneZ = regionZ
-        let zoneX = laid.width + 0.1
+        let zoneX = laid.width + 0.12
         if let parentID = container.location.containerID, let parent = trip.object(parentID) {
-            layout.regions.append(LayoutRegion(id: "up-\(parentID)", title: "Move to \(parent.displayName)", subtitle: "",
-                                               minX: zoneX, minZ: zoneZ, width: 0.34, depth: 0.2,
+            layout.regions.append(LayoutRegion(id: "up-\(parentID)", title: "Move to \(parent.displayName)",
+                                               subtitle: "", minX: zoneX, minZ: zoneZ, width: 0.4, depth: 0.22,
                                                dropTarget: .inside(parentID), labelEdge: .back, isDropZone: true))
-            zoneZ += 0.26
+            zoneZ += 0.28
         }
         layout.regions.append(LayoutRegion(id: "take-out", title: "Take out", subtitle: "Not packed yet",
-                                           minX: zoneX, minZ: zoneZ, width: 0.34, depth: 0.2, dropTarget: .unpacked,
+                                           minX: zoneX, minZ: zoneZ, width: 0.4, depth: 0.22, dropTarget: .unpacked,
                                            labelEdge: .back, isDropZone: true))
         finish(&layout)
         return layout
     }
 
-    /// Where an object dropped at (x, z) should go: onto a bag in view, or into a region.
-    public static func dropTarget(in layout: SceneLayout, trip: Trip, x: Double, z: Double,
-                                  dragging objectID: UUID) -> Location? {
-        let bags = layout.placements.filter { p in
-            p.objectID != objectID && (trip.object(p.objectID)?.isBag ?? false) && !trip.isInside(p.objectID, objectID)
-        }
+    // MARK: Dropping
+
+    /// Where an object dropped at (x, z) should go: onto a bag in view, or into the smallest
+    /// region under the point (a sub-cluster before its cluster).
+    public static func dropDestination(in layout: SceneLayout, trip: Trip, x: Double, z: Double,
+                                       dragging objectID: UUID) -> DropDestination? {
+        func allowedBag(_ id: UUID) -> Bool { id != objectID && !trip.isInside(id, objectID) }
+        let bags = layout.placements.filter { p in (trip.object(p.objectID)?.isBag ?? false) && allowedBag(p.objectID) }
         // Smallest bag under the point first, so a pouch on top of a suitcase wins.
         if let bag = bags.filter({ $0.contains(x: x, z: z, margin: 0.01) })
             .min(by: { $0.footprintWidth * $0.footprintDepth < $1.footprintWidth * $1.footprintDepth }) {
-            return .inside(bag.objectID)
+            return DropDestination(.inside(bag.objectID))
         }
-        let regions = layout.regions.filter { $0.dropTarget != nil && $0.contains(x: x, z: z) }
-        return regions.min(by: { $0.width * $0.depth < $1.width * $1.depth })?.dropTarget
+        let regions = layout.regions.filter { r in
+            guard let target = r.dropTarget, r.contains(x: x, z: z) else { return false }
+            if let c = target.containerID { return allowedBag(c) }
+            return true
+        }
+        return regions.min(by: { $0.width * $0.depth < $1.width * $1.depth })?.destination
+    }
+
+    /// The place part of `dropDestination`.
+    public static func dropTarget(in layout: SceneLayout, trip: Trip, x: Double, z: Double,
+                                  dragging objectID: UUID) -> Location? {
+        dropDestination(in: layout, trip: trip, x: x, z: z, dragging: objectID)?.location
     }
 }

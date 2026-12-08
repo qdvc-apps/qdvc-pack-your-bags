@@ -41,6 +41,24 @@
       "pieces": 1
     }
   ],
+  "clusters": [
+    {
+      "id": "CCC2F222-53BB-4592-BD0A-D7F2646C7883",
+      "location": {
+        "id": "707CCCE4-9147-40ED-929C-31F97890D3FD",
+        "type": "inside"
+      },
+      "name": "Night things"
+    },
+    {
+      "id": "7A7961A9-86DA-48CE-8F0A-1916AE27B05A",
+      "location": {
+        "id": "C28E58EC-61FF-4CD2-9AA0-1860E36AF520",
+        "type": "inside"
+      },
+      "name": "Beach day"
+    }
+  ],
   "destinations": [
     "SG",
     "MY"
@@ -50,7 +68,7 @@
     {
       "airline": "QDVC Air",
       "id": "0024BA0F-26B9-444B-906A-E8F09C682849",
-      "label": "PER → SIN"
+      "label": "PER \u2192 SIN"
     }
   ],
   "name": "Singapore family trip",
@@ -283,6 +301,7 @@
     },
     {
       "allowanceIDs": [],
+      "clusterID": "CCC2F222-53BB-4592-BD0A-D7F2646C7883",
       "id": "C65B3FE2-47E4-4246-AD67-06A28F2D8560",
       "isPacked": false,
       "kind": "socks",
@@ -300,6 +319,7 @@
     },
     {
       "allowanceIDs": [],
+      "clusterID": "CCC2F222-53BB-4592-BD0A-D7F2646C7883",
       "id": "514A0551-F80F-4736-9308-F206255F6931",
       "isPacked": false,
       "kind": "underwear",
@@ -395,7 +415,9 @@
       },
       "name": "Ben's shirts",
       "notes": "",
-      "options": {},
+      "options": {
+        "pattern": "checkered"
+      },
       "ownerID": "19BB3A79-7F08-4660-AB5F-6544A35D6B7F",
       "packLast": false,
       "quantity": 4,
@@ -891,7 +913,7 @@
       "location": {
         "type": "unpacked"
       },
-      "name": "Adapter I → G",
+      "name": "Adapter I \u2192 G",
       "notes": "",
       "options": {
         "adapterFrom": "typeIEarthed",
@@ -899,6 +921,194 @@
       },
       "packLast": false,
       "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "clusterID": "CCC2F222-53BB-4592-BD0A-D7F2646C7883",
+      "id": "5593D904-BF81-4994-AE2A-6A520F6A0EC0",
+      "isPacked": false,
+      "kind": "babySleepSuit",
+      "location": {
+        "id": "707CCCE4-9147-40ED-929C-31F97890D3FD",
+        "type": "inside"
+      },
+      "name": "Baby's sleep suits",
+      "notes": "",
+      "options": {},
+      "packLast": false,
+      "quantity": 2,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "39B8A396-25D8-48AA-A854-677B30ABD441",
+      "isPacked": false,
+      "kind": "garbageBag",
+      "location": {
+        "id": "707CCCE4-9147-40ED-929C-31F97890D3FD",
+        "type": "inside"
+      },
+      "name": "Laundry bag",
+      "notes": "",
+      "options": {},
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "clusterID": "7A7961A9-86DA-48CE-8F0A-1916AE27B05A",
+      "id": "9C8B04F6-234B-433D-956A-97D4337CA116",
+      "isPacked": false,
+      "kind": "towel",
+      "location": {
+        "id": "C28E58EC-61FF-4CD2-9AA0-1860E36AF520",
+        "type": "inside"
+      },
+      "name": "Beach towel",
+      "notes": "",
+      "options": {
+        "towelSize": "large"
+      },
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "clusterID": "7A7961A9-86DA-48CE-8F0A-1916AE27B05A",
+      "id": "5D332AD2-8801-45D7-8BF3-B7FD21DC00ED",
+      "isPacked": false,
+      "kind": "sunscreen",
+      "location": {
+        "id": "C28E58EC-61FF-4CD2-9AA0-1860E36AF520",
+        "type": "inside"
+      },
+      "name": "Sunscreen",
+      "notes": "",
+      "options": {
+        "volumeMillilitres": 200
+      },
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "clusterID": "7A7961A9-86DA-48CE-8F0A-1916AE27B05A",
+      "id": "A7903D33-A3D1-4B14-9631-D16F371F270A",
+      "isPacked": false,
+      "kind": "flipFlops",
+      "location": {
+        "id": "C28E58EC-61FF-4CD2-9AA0-1860E36AF520",
+        "type": "inside"
+      },
+      "name": "Ben's flip flops",
+      "notes": "",
+      "options": {},
+      "ownerID": "19BB3A79-7F08-4660-AB5F-6544A35D6B7F",
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "clusterID": "7A7961A9-86DA-48CE-8F0A-1916AE27B05A",
+      "id": "8AEFE48B-DAD1-42E3-AF62-6FB0AB479C0B",
+      "isPacked": false,
+      "kind": "sunglasses",
+      "location": {
+        "id": "C28E58EC-61FF-4CD2-9AA0-1860E36AF520",
+        "type": "inside"
+      },
+      "name": "Ben's sunglasses",
+      "notes": "",
+      "options": {},
+      "ownerID": "19BB3A79-7F08-4660-AB5F-6544A35D6B7F",
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "FFCBB474-D1AF-4A14-8F92-2065529B74CA",
+      "isPacked": false,
+      "kind": "wirelessEarphones",
+      "location": {
+        "id": "BD3A744C-24C4-481C-A78B-CAEA1BD1F62B",
+        "type": "inside"
+      },
+      "name": "AirPods",
+      "notes": "",
+      "options": {},
+      "ownerID": "8E93A2AB-04BD-4A27-ADC6-42A7111AA513",
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "C594A585-2B7D-4517-8F97-002579DFFCB6",
+      "isPacked": false,
+      "kind": "foreignCurrency",
+      "location": {
+        "id": "4EDD8721-8596-4489-99FA-BFA6FAF83F47",
+        "type": "inside"
+      },
+      "name": "Singapore dollars",
+      "notes": "",
+      "options": {},
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "FCAFBC58-114E-4C8A-BE58-30D2CF6752CF",
+      "isPacked": false,
+      "kind": "babyWipes",
+      "location": {
+        "id": "BD3A744C-24C4-481C-A78B-CAEA1BD1F62B",
+        "type": "inside"
+      },
+      "name": "Wipes",
+      "notes": "",
+      "options": {},
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "9C2E830B-4366-4A2E-A2CC-633C666E0B8A",
+      "isPacked": false,
+      "kind": "sneakers",
+      "location": {
+        "id": "8E93A2AB-04BD-4A27-ADC6-42A7111AA513",
+        "type": "worn"
+      },
+      "name": "Alice's sneakers",
+      "notes": "",
+      "options": {},
+      "ownerID": "8E93A2AB-04BD-4A27-ADC6-42A7111AA513",
+      "packLast": false,
+      "quantity": 1,
+      "weightWasWeighed": false
+    },
+    {
+      "allowanceIDs": [],
+      "id": "81CC2D34-3E65-408C-9F11-1C01D9EBA698",
+      "isPacked": false,
+      "kind": "coatHanger",
+      "location": {
+        "type": "unpacked"
+      },
+      "name": "Coathangers",
+      "notes": "",
+      "options": {},
+      "packLast": false,
+      "quantity": 3,
       "weightWasWeighed": false
     }
   ],

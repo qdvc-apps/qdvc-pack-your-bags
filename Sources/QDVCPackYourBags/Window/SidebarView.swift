@@ -3,82 +3,162 @@ import SwiftUI
 
 struct OutlineNode: Identifiable, Hashable {
     let id: UUID
+    var isCluster = false
     var children: [OutlineNode]?
 }
 
-/// The trip as an outline: bags with their contents, what each traveller wears, and what
-/// isn't packed yet. Rows can be dragged onto bags and section headers.
+/// The trip as an outline: bags with their contents (and named clusters), what each traveller
+/// wears, and what isn't packed yet. Rows can be dragged onto bags, clusters and section headers.
+/// Selecting something anywhere (here or in the 3D view) unfolds the rows around it and scrolls
+/// it into view.
 struct SidebarView: View {
     @Binding var trip: Trip
     @Bindable var ui: TripUIState
 
     var body: some View {
-        List(selection: $ui.selection) {
-            if !ui.searchText.trimmingCharacters(in: .whitespaces).isEmpty {
-                Section("Where's my…?") {
-                    let results = trip.search(ui.searchText)
-                    if results.isEmpty {
-                        Text("Nothing called “\(ui.searchText)”").foregroundStyle(.secondary)
-                    }
-                    ForEach(results) { r in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(r.name)
-                            Text(r.pathText).font(.caption).foregroundStyle(.secondary)
+        ScrollViewReader { proxy in
+            List(selection: $ui.selection) {
+                if !ui.searchText.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Section("Where's my…?") {
+                        let results = trip.search(ui.searchText)
+                        if results.isEmpty {
+                            Text("Nothing called “\(ui.searchText)”").foregroundStyle(.secondary)
                         }
-                        .tag(r.objectID)
+                        ForEach(results) { r in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(r.name)
+                                Text(r.pathText).font(.caption).foregroundStyle(.secondary)
+                            }
+                            .tag(r.objectID)
+                        }
                     }
-                }
-            } else {
-                Section {
-                    OutlineGroup(nodes(trip.rootBags), children: \.children) { node in row(node.id) }
-                } header: {
-                    DropHeader(title: "Bags", target: nil, trip: $trip, ui: ui)
-                }
-                ForEach(trip.travellers) { t in
+                } else {
                     Section {
-                        OutlineGroup(nodes(trip.worn(by: t.id)), children: \.children) { node in row(node.id) }
+                        ForEach(trip.rootBags.map(objectNode)) { node in
+                            OutlineBranch(node: node, trip: $trip, ui: ui)
+                        }
                     } header: {
-                        DropHeader(title: "Worn by \(t.name)", target: .worn(t.id), trip: $trip, ui: ui)
+                        DropHeader(title: "Bags", target: nil, trip: $trip, ui: ui)
                     }
-                }
-                Section {
-                    OutlineGroup(nodes(trip.unpackedObjects.filter { $0.level != .bag1 }), children: \.children) { node in
-                        row(node.id)
+                    ForEach(trip.travellers) { t in
+                        Section {
+                            ForEach(placeNodes(.worn(t.id))) { node in
+                                OutlineBranch(node: node, trip: $trip, ui: ui)
+                            }
+                        } header: {
+                            DropHeader(title: "Worn by \(t.name)", target: .worn(t.id), trip: $trip, ui: ui)
+                        }
                     }
-                } header: {
-                    DropHeader(title: "Not packed yet", target: .unpacked, trip: $trip, ui: ui)
+                    Section {
+                        ForEach(placeNodes(.unpacked)) { node in
+                            OutlineBranch(node: node, trip: $trip, ui: ui)
+                        }
+                    } header: {
+                        DropHeader(title: "Not packed yet", target: .unpacked, trip: $trip, ui: ui)
+                    }
                 }
             }
-        }
-        .listStyle(.sidebar)
-        .onDeleteCommand {
-            if let id = ui.selection { trip.remove(id) }
-        }
-        .onChange(of: ui.selection) { _, id in
-            // Selecting something the packed view can't show opens the bags around it.
-            guard let id, ui.mode == .packed,
-                  LayoutEngine.packed(trip, focus: ui.focus).placement(for: id) == nil else { return }
-            ui.reveal(id, in: trip)
+            .listStyle(.sidebar)
+            .onDeleteCommand {
+                if let id = ui.selection { trip.remove(id) }
+            }
+            .onChange(of: ui.selection) { _, id in
+                guard let id else { return }
+                ui.unfold(around: id, in: trip)
+                DispatchQueue.main.async { proxy.scrollTo(id) }
+                // Selecting something the packed view can't show opens the bags around it.
+                guard trip.object(id) != nil, ui.mode == .packed,
+                      LayoutEngine.packed(trip, focus: ui.focus).placement(for: id) == nil else { return }
+                ui.reveal(id, in: trip)
+            }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             SidebarFooter(trip: trip, ui: ui)
         }
     }
 
-    private func nodes(_ list: [PackObject]) -> [OutlineNode] {
-        list.map { o in
-            let kids = trip.children(of: o.id)
-            return OutlineNode(id: o.id, children: kids.isEmpty ? nil : nodes(kids))
+    private func objectNode(_ o: PackObject) -> OutlineNode {
+        let kids = placeNodes(.inside(o.id))
+        return OutlineNode(id: o.id, children: kids.isEmpty ? nil : kids)
+    }
+
+    /// A place's named clusters (with what's in them), then everything else there.
+    private func placeNodes(_ location: Location) -> [OutlineNode] {
+        func shown(_ o: PackObject) -> Bool { !(location == .unpacked && o.level == .bag1) }
+        let clusters = trip.clusters(at: location).map { c in
+            let members = trip.members(ofCluster: c.id).filter(shown).map(objectNode)
+            return OutlineNode(id: c.id, isCluster: true, children: members.isEmpty ? nil : members)
+        }
+        return clusters + trip.unclustered(at: location).filter(shown).map(objectNode)
+    }
+}
+
+/// One row with, if it has any, its contents in a disclosure group that the person can fold.
+struct OutlineBranch: View {
+    let node: OutlineNode
+    @Binding var trip: Trip
+    let ui: TripUIState
+
+    var body: some View {
+        if let kids = node.children, !kids.isEmpty {
+            DisclosureGroup(isExpanded: expanded) {
+                ForEach(kids) { kid in OutlineBranch(node: kid, trip: $trip, ui: ui) }
+            } label: {
+                OutlineRow(node: node, trip: $trip, ui: ui)
+            }
+        } else {
+            OutlineRow(node: node, trip: $trip, ui: ui)
         }
     }
 
-    @ViewBuilder
-    private func row(_ id: UUID) -> some View {
-        if let o = trip.object(id) {
+    private var expanded: Binding<Bool> {
+        Binding(get: { !ui.collapsed.contains(node.id) }, set: { open in
+            if open {
+                ui.collapsed.remove(node.id)
+            } else {
+                ui.collapsed.insert(node.id)
+            }
+        })
+    }
+}
+
+struct OutlineRow: View {
+    let node: OutlineNode
+    @Binding var trip: Trip
+    let ui: TripUIState
+
+    var body: some View {
+        if node.isCluster, let c = trip.cluster(node.id) {
+            HStack(spacing: 6) {
+                Image(systemName: "square.dashed.inset.filled")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 18)
+                Text(c.displayName).lineLimit(1)
+                Spacer(minLength: 4)
+                Text("\(trip.members(ofCluster: c.id).count)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            .tag(c.id)
+            .id(c.id)
+            .dropDestination(for: String.self) { items, _ in
+                dropObjects(items, at: c.location, cluster: c.id, trip: $trip, ui: ui)
+            }
+            .contextMenu {
+                Button("Remove Cluster (Keep Its Things)") {
+                    if ui.selection == c.id { ui.selection = nil }
+                    trip.removeCluster(c.id)
+                }
+            }
+            .help("A cluster: a named group of things, shown together in the 3D views")
+        } else if let o = trip.object(node.id) {
+            let id = o.id
             ObjectRow(object: o, trip: trip) {
                 if let i = trip.index(of: id) { trip.objects[i].isPacked.toggle() }
             }
             .tag(id)
+            .id(id)
             .draggable(id.uuidString)
             .modifier(BagDropTarget(id: id, isBag: o.isBag, trip: $trip, ui: ui))
             .contextMenu { ObjectContextMenu(id: id, trip: $trip, ui: ui) }
@@ -86,14 +166,15 @@ struct SidebarView: View {
     }
 }
 
-/// Moves dragged rows (UUID strings) to a place, reporting why if it isn't allowed.
+/// Moves dragged rows (UUID strings) to a place (and a cluster there), reporting why if it isn't allowed.
 @MainActor
-func dropObjects(_ items: [String], at target: Location, trip: Binding<Trip>, ui: TripUIState) -> Bool {
+func dropObjects(_ items: [String], at target: Location, cluster: UUID? = nil, trip: Binding<Trip>,
+                 ui: TripUIState) -> Bool {
     var moved = false
     for item in items {
         guard let id = UUID(uuidString: item) else { continue }
         do {
-            try trip.wrappedValue.move(id, to: target)
+            try trip.wrappedValue.move(id, to: target, cluster: cluster)
             moved = true
         } catch {
             ui.show(error.localizedDescription)
@@ -204,6 +285,23 @@ struct ObjectContextMenu: View {
                     }
                     .disabled(place == o.location)
                 }
+            }
+            if !(o.level == .bag1 && o.location == .unpacked) {
+                Menu("Cluster") {
+                    let here = trip.clusters(at: o.location)
+                    ForEach(here) { c in
+                        Button("Put in “\(c.displayName)”") { try? trip.assign(id, toCluster: c.id) }
+                            .disabled(trip.clusterID(of: o) == c.id)
+                    }
+                    if let current = trip.cluster(trip.clusterID(of: o)) {
+                        Button("Take Out of “\(current.displayName)”") { try? trip.assign(id, toCluster: nil) }
+                    }
+                    if !here.isEmpty { Divider() }
+                    Button("New Cluster With This…") { ui.newCluster(with: id, in: trip) }
+                }
+            }
+            if o.isBag {
+                Button("New Cluster Inside…") { ui.newCluster(with: id, in: trip, inside: true) }
             }
             Button(o.isPacked ? "Untick" : "Tick Off as Packed") {
                 if let i = trip.index(of: id) { trip.objects[i].isPacked.toggle() }

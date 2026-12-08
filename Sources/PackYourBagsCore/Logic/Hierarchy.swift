@@ -98,6 +98,56 @@ extension Trip {
         objects.filter { $0.location == .worn(travellerID) }
     }
 
+    // MARK: Clusters
+
+    public func cluster(_ id: UUID?) -> ItemCluster? {
+        guard let id else { return nil }
+        return clusters.first { $0.id == id }
+    }
+
+    /// The named clusters in a place, in trip order.
+    public func clusters(at location: Location) -> [ItemCluster] {
+        clusters.filter { $0.location == location }
+    }
+
+    /// The cluster an object is grouped in, if it's still valid (in the same place).
+    public func clusterID(of object: PackObject) -> UUID? {
+        guard let c = cluster(object.clusterID), c.location == object.location else { return nil }
+        return c.id
+    }
+
+    /// The things grouped in a cluster.
+    public func members(ofCluster id: UUID) -> [PackObject] {
+        guard let c = cluster(id) else { return [] }
+        return objects.filter { $0.location == c.location && $0.clusterID == id }
+    }
+
+    /// The things in a place that aren't in any of its clusters.
+    public func unclustered(at location: Location) -> [PackObject] {
+        objects.filter { $0.location == location && clusterID(of: $0) == nil }
+    }
+
+    /// Whether an ID names a cluster rather than an object.
+    public func isCluster(_ id: UUID?) -> Bool { cluster(id) != nil }
+
+    // MARK: Checked or cabin
+
+    /// Whether a Level 1 bag goes in the hold or into the cabin: from the allowances it's matched
+    /// to if any (a special item counts as checked), else as the person said, else as its kind
+    /// usually does.
+    public func luggageClass(ofBag id: UUID) -> LuggageClass {
+        let kinds = matchedAllowances(id).map(\.kind)
+        if kinds.contains(.checked) || kinds.contains(.special) { return .checked }
+        if kinds.contains(where: { $0.isInCabin }) { return .cabin }
+        guard let bag = object(id) else { return .cabin }
+        return bag.options.luggageClass ?? bag.kind.usualLuggageClass(bag.options)
+    }
+
+    /// Whether the bag's allowances decide its class (so it can't be chosen by hand).
+    public func luggageClassComesFromAllowance(_ id: UUID) -> Bool {
+        !matchedAllowances(id).isEmpty
+    }
+
     /// Who an object is worn by, if it (or a container around it) is worn.
     public func wornBy(_ id: UUID) -> Traveller? {
         for o in path(of: id) {
@@ -177,21 +227,69 @@ extension Trip {
         return o.id
     }
 
-    public mutating func move(_ objectID: UUID, to target: Location) throws {
+    /// Moves an object, into one of the target's clusters if `cluster` is given (it must be in
+    /// that place); otherwise out of any cluster.
+    public mutating func move(_ objectID: UUID, to target: Location, cluster clusterID: UUID? = nil) throws {
         if case .notAllowed(let reason) = canPlace(objectID, at: target) { throw PackError(reason) }
-        guard let i = index(of: objectID), objects[i].location != target else { return }
-        objects[i].location = target
-        if target == .unpacked { objects[i].isPacked = false }
+        guard let i = index(of: objectID) else { return }
+        let newCluster = cluster(clusterID)?.location == target ? clusterID : nil
+        guard objects[i].location != target || objects[i].clusterID != newCluster else { return }
+        if objects[i].location != target {
+            objects[i].location = target
+            if target == .unpacked { objects[i].isPacked = false }
+        }
+        objects[i].clusterID = newCluster
     }
 
-    /// Removes an object. Anything inside it goes to Not packed yet, and its scale readings go too.
+    /// Removes an object. Anything inside it goes to Not packed yet (its clusters too), and its
+    /// scale readings go.
     public mutating func remove(_ objectID: UUID) {
+        if isCluster(objectID) {
+            removeCluster(objectID)
+            return
+        }
         for i in objects.indices where objects[i].location == .inside(objectID) {
             objects[i].location = .unpacked
             objects[i].isPacked = false
         }
+        for i in clusters.indices where clusters[i].location == .inside(objectID) {
+            clusters[i].location = .unpacked
+        }
         objects.removeAll { $0.id == objectID }
         weighIns.removeAll { $0.bagID == objectID }
+    }
+
+    // MARK: Clusters
+
+    /// Makes a named cluster in a place, with some of the things there in it. Returns its ID.
+    @discardableResult
+    public mutating func addCluster(named name: String, at location: Location, containing ids: [UUID] = []) -> UUID {
+        let c = ItemCluster(name: name, location: location)
+        clusters.append(c)
+        for id in ids {
+            if let i = index(of: id), objects[i].location == location { objects[i].clusterID = c.id }
+        }
+        return c.id
+    }
+
+    public mutating func renameCluster(_ id: UUID, to name: String) {
+        guard let i = clusters.firstIndex(where: { $0.id == id }), clusters[i].name != name else { return }
+        clusters[i].name = name
+    }
+
+    /// Removes a cluster; the things in it stay where they are.
+    public mutating func removeCluster(_ id: UUID) {
+        for i in objects.indices where objects[i].clusterID == id { objects[i].clusterID = nil }
+        clusters.removeAll { $0.id == id }
+    }
+
+    /// Puts an object in a cluster (moving it to the cluster's place), or takes it out (nil).
+    public mutating func assign(_ objectID: UUID, toCluster clusterID: UUID?) throws {
+        if let clusterID, let c = cluster(clusterID) {
+            try move(objectID, to: c.location, cluster: clusterID)
+        } else if let i = index(of: objectID), objects[i].clusterID != nil {
+            objects[i].clusterID = nil
+        }
     }
 
     /// Copies an object (not its contents) next to the original. Returns the copy's ID.
@@ -221,6 +319,9 @@ extension Trip {
         for i in objects.indices {
             if objects[i].location == .worn(id) { objects[i].location = .unpacked }
             if objects[i].ownerID == id { objects[i].ownerID = nil }
+        }
+        for i in clusters.indices where clusters[i].location == .worn(id) {
+            clusters[i].location = .unpacked
         }
         for i in allowances.indices where allowances[i].travellerID == id {
             allowances[i].travellerID = nil
