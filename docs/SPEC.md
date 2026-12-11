@@ -20,7 +20,7 @@ and weigh it.
 | Minimum macOS | **Decided:** macOS 15 Sequoia (needed for `RealityView` on the Mac). Liquid Glass on macOS 26 when built with the macOS 26 SDK. |
 | 3D models | **Decided:** every model is generated in code (stylised, rounded, "toy-like" low-poly shapes built from RealityKit mesh primitives and generated meshes). No external model files, and no import. |
 | Storage | **Decided:** one file per trip, `Name.packyourbags`, containing JSON. The app is document-based: New, Open, Save, Duplicate and Recent work as in any Mac app. |
-| App icon | **Decided:** a soft, rounded isometric suitcase in pastel sky blue with travel stickers, a luggage tag and a passport, on the "Sherbet" palette (peach to pink). Chosen from four drafts (`design/icon-options/icon-options.png`). |
+| App icon | **Decided:** a flatlay seen from above: a 2x2 grid of platforms on the Linen table, bags in the top-left and bottom-right cells (an open suitcase, a backpack) and other things in the others (a gingham shirt, a passport), drawn with thickness and shading. Draft E of `design/icon-options-flatlay/`. It replaced the first icon, an isometric suitcase on the "Sherbet" palette (`design/icon-options/`). |
 | Bundle identifier | **Decided:** `qdvc.packyourbags.mac`. The trip file type is `qdvc.packyourbags.trip` (conforms to `public.json`). |
 | Repository | **Decided:** `qdvc-apps/qdvc-pack-your-bags`, flat layout like `qdvc-progress-mac`. |
 
@@ -83,8 +83,8 @@ typing it or by weighing it on a kitchen scale.
 | Glasses (spectacles) | item | 0.03 kg | |
 | Water bottle | item | 0.3 kg | |
 | Smart watch | item | 0.04 kg | |
-| Wireless charging cable | item | 0.06 kg | |
-| Microfibre cloth | item | 0.01 kg | |
+| Wireless charging cable | item | 0.06 kg | Colour |
+| Microfibre cloth | item | 0.01 kg | Colour |
 | Face mask | item | 0.005 kg | |
 | Paperclip for ejecting SIM card | item | 0.001 kg | |
 | Document: passport | item (document) | 0.04 kg | |
@@ -119,10 +119,16 @@ typing it or by weighing it on a kitchen scale.
 | Pills | item | 0.015 kg | Pill colour; a consumable |
 | Throat lozenges (box) | item | 0.04 kg | A consumable |
 | Foreign currency (cash) | item | 0.03 kg | A document, so it fits the document folder |
-| Smart thermometer (a squircle, in the style of Eve's sensors) | item | 0.04 kg | |
+| Smart thermometer (a squircle, in the style of Eve's sensors) | item | 0.04 kg | Colour |
 | Shaver (portable and cordless) | item | 0.13 kg | Colour; pack last |
 | Smartphone | item | 0.19 kg | Case colour; pack last |
 | Wallet | item | 0.09 kg | Colour; pack last |
+| Wireless powerbank (magnetic, clips to the back of a phone) | item | 0.15 kg | Colour; capacity in mAh; a spare lithium battery |
+| Laptop sleeve | 2 | 0.25 kg | Colour; holds the laptop |
+| Reusable shopping bag (folded into its pouch) | 2 | 0.04 kg | Colour |
+| Baby changing mat (folded) | item | 0.2 kg | Colour |
+| Ethernet cable | item | 0.06 kg | Colour |
+| USB-C multiport adapter | item | 0.08 kg | |
 
 [1] Plug type, chosen per object: Type I with earthing pin, Type I without earthing pin, Type G,
 Type F. More types can be added later.
@@ -133,7 +139,8 @@ anything not in the catalogue, such as souvenirs.
 Colours can be changed for bags, clothes and shoes (including the baby's), water bottles, the
 smart watch's strap, the USB fan's accent, the pram's hood, gifts' wrapping, the nappies' and wipes'
 packaging, the comb, towels, wired earphones, sunglasses' frames, pills, USB-C cables, the shaver, the
-smartphone's case, the wallet and Other items. Shirts (and the baby's shirt) can be plain or checkered
+smartphone's case, the wallet, the wireless charging cable, the smart thermometer, the microfibre cloth,
+the wireless powerbank, the baby changing mat, the ethernet cable and Other items. Shirts (and the baby's shirt) can be plain or checkered
 (gingham in their colour), and pouches plain or striped (their colour and a second one).
 
 Anything can be **replaced with another kind** (bags with bags of the same level, items with items),

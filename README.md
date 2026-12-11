@@ -1,6 +1,6 @@
 # QDVC Pack Your Bags
 
-<img src="Resources/AppIcon.svg" alt="App icon: a rounded pastel-blue suitcase with stickers and a passport" width="128" align="right">
+<img src="Resources/AppIcon.svg" alt="App icon: a flatlay of an open suitcase, a shirt, a passport and a backpack on four platforms" width="128" align="right">
 
 A native macOS app that makes preparing and packing for an overseas trip fun, using 3D graphics.
 
@@ -31,7 +31,7 @@ Part of the [QDVC](https://github.com/qdvc-apps) suite.
 - **Add Items** picker (⇧⌘A): search (it knows "diaper", "stroller", "wifi"…), category chips, and a
   little 3D picture of every kind.
 - **Table colours:** Linen, Sage, Blush, Sky, Slate or Oak, dark automatically in Dark Mode.
-- **77 kinds of thing,** from passports and plug adapters to sneakers, sunscreen, nappies and a baby's
+- **83 kinds of thing,** from passports and plug adapters to sneakers, sunscreen, nappies and a baby's
   puffer jacket, built in 3D in code. Many can be recoloured; shirts can be checkered and pouches
   striped; towels come in three sizes; wired earphones have a 3.5 mm or USB-C plug.
 - **Replace With:** swap anything for another kind (the large suitcase for the weekender) and keep
@@ -77,8 +77,8 @@ tools/make_icon.py           generates Resources/AppIcon.svg and AppIcon.icns
 sample-trips/                a sample trip
 docs/SPEC.md                 requirements and decisions
 docs/MAINTENANCE.md          how it fits together, and traps to avoid (from QDVC Cursed Knowledge)
-design/icon-options/         the four draft icons the final one was chosen from
-design/icon-options-flatlay/ drafts for a flatlay icon (2x2 grid) and the script that draws them
+design/icon-options/         the drafts the first icon (a suitcase) was chosen from
+design/icon-options-flatlay/ the drafts the current icon (E, a flatlay) was chosen from, and their script
 cursed-knowledge-reports/    reports for the QDVC Cursed Knowledge repo
 ai-assistance-logs/          records of AI-assisted development sessions
 ```

@@ -255,16 +255,18 @@ The app was written without a Mac or a compiler. If something is off in 3D, chec
 
 `tools/make_icon.py` writes `Resources/AppIcon.svg` and `Resources/AppIcon.icns` (needs
 `rsvg-convert`). `--preview` also writes `build/icon-preview.png` and `build/icon-sizes.png` (the icon
-at 512, 128, 32 and 16 px; needs Pillow). The design is a soft, rounded isometric suitcase in pastel
-sky blue with stickers, a luggage tag and a passport, on a peach-to-pink tile in the "Sherbet"
-palette, with Apple's template geometry, matching the other QDVC apps. The four drafts it was chosen
-from are in `design/icon-options/icon-options.png`.
+at 512, 128, 32 and 16 px; needs Pillow). The design is a flatlay: a 2x2 grid of platforms on the
+app's Linen table, with an open suitcase (top left) and a backpack (bottom right), and a gingham
+shirt (top right) and a passport with a boarding pass (bottom left), with Apple's template geometry,
+matching the other QDVC apps. It's draft E of `design/icon-options-flatlay/` (whose script still draws
+all five drafts, borrowing the template and the "Sherbet" colours from `make_icon.py`); the first
+icon, an isometric suitcase, was chosen from `design/icon-options/`.
 
-The suitcase is drawn in isometric projection. Its rounded outline is the convex hull of the projected
-corner spheres of a box with rounded edges. The projection is a scaled orthographic one, so each
-sphere becomes a circle of radius `r × √1.5`. Each flat face is a rounded rectangle drawn in its own
-plane through an SVG `matrix(…)`. To change the shape, change `W, D, H, R`; the drawing re-centres
-itself.
+Each thing is seen from straight above but slightly from the front, so it has visible sides: `ext`
+draws a shape's outline again and again a pixel or two lower in the side colour (optionally in bands,
+such as the passport's cream pages between its covers), then `top` draws the top face with a gradient,
+a highlight from the top left (`gloss`) and a light rim along its upper edge; `contact` adds a soft
+shadow on the platform. Clip paths are named per shape (`c<id>`), so give a new shape its own id.
 
 The 16 and 32 px images are written in the classic formats (`is32`/`s8mk`, `il32`/`l8mk`:
 run-length-encoded RGB plus an alpha mask). Larger sizes are PNG. Don't put PNG under `icp4`/`icp5`:

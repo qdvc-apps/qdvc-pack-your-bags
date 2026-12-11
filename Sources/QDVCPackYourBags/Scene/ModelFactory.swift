@@ -420,6 +420,25 @@ enum ModelFactory {
                 b.tube(tie, radius: 0.22, "#E85D5D", closed: true)
             }
 
+        case .laptopSleeve:
+            // A padded felt sleeve: its zip along the opening (the far edge) with a leather pull,
+            // and a zipped pocket on the front.
+            b.extrude(roundedRectOutline(width: w, height: dp, radius: 1.6), thickness: h, bevel: 1.0, plane: .xz, c,
+                      smooth: 0, rough: 0.95)
+            b.box(w - 3, 0.3, 0.35, at: 0, h * 0.6, -dp / 2 + 0.1, "#3B3F4A", r: 0.1)
+            b.box(2.6, 0.3, 1.4, at: w * 0.38, h * 0.6, -dp / 2 - 0.5, "#8A5A3C", r: 0.3, rough: 0.6)
+            b.box(w * 0.6, 0.3, dp * 0.36, at: 0, h + 0.1, dp * 0.16, Hex.shade(c, 0.9), r: 0.14, rough: 0.95)
+            b.box(w * 0.55, 0.06, 0.18, at: 0, h + 0.26, dp * 0.16 - dp * 0.18 + 0.7, "#3B3F4A")
+        case .shoppingBag:
+            // Folded and rolled into its own little pouch, with a loop to clip it on.
+            b.box(w, h, dp, at: 0, h / 2, 0, c, r: min(h / 2, 1.5), rough: 0.8)
+            b.box(w * 0.42, 0.06, dp * 0.5, at: w * 0.08, h + 0.01, 0, "#FFFFFF", r: 0.3, rough: 0.8)
+            b.extrude(star(centre: [w * 0.08, 0], outer: 1.2, inner: 0.55), thickness: 0.08, bevel: 0.02, plane: .xz,
+                      at: [0, h + 0.03, 0], c, smooth: 0)
+            b.tube([[-w / 2 + 0.4, h * 0.6, -1.0], [-w / 2 - 1.6, h * 0.6, -1.4], [-w / 2 - 2.4, h * 0.6, 0],
+                    [-w / 2 - 1.6, h * 0.6, 1.4], [-w / 2 + 0.4, h * 0.6, 1.0]], radius: 0.25, Hex.shade(c, 0.75))
+            b.box(w * 0.9, 0.05, 0.12, at: 0, h + 0.01, dp / 2 - 0.9, Hex.shade(c, 0.8))
+
         // MARK: Clothing
         case .trousers:
             let shape: [SIMD2<Float>] = [[-15, -26], [15, -26], [16, -12], [13.5, 26], [2.4, 26], [0, -5], [-2.4, 26],
@@ -601,6 +620,57 @@ enum ModelFactory {
                 b.box(0.4, 0.1, 0.4, at: w * 0.2 + Float(i) * 0.8, h, dp * 0.3, "#7CFC9A")
             }
             b.box(0.4, h * 0.4, 1.2, at: w / 2, h / 2, 0, "#1E2430")
+
+        case .wirelessPowerbank:
+            // Lying with its magnetic back up: the ring that holds it to a phone, the charge lights
+            // and a USB-C port on one end.
+            b.extrude(roundedRectOutline(width: w, height: dp, radius: 1.3), thickness: h, bevel: 0.5, plane: .xz, c,
+                      smooth: 0, rough: 0.35)
+            b.cylinder(0.03, radius: 2.15, at: 0, h + 0.005, -0.6, Hex.shade(c, 0.96), rough: 0.5)
+            let ring = (0..<40).map { i -> SIMD3<Float> in
+                let a = Float(i) / 40 * 2 * .pi
+                return [2.3 * cos(a), h + 0.03, -0.6 + 2.3 * sin(a)]
+            }
+            b.tube(ring, radius: 0.06, Hex.shade(c, 0.82), closed: true)
+            for i in 0..<4 {
+                b.cylinder(0.04, radius: 0.12, at: -0.9 + Float(i) * 0.6, h + 0.01, dp / 2 - 1.1, "#7CFC9A", rough: 0.2)
+            }
+            b.box(0.9, 0.3, 0.1, at: 0, h / 2, dp / 2 + 0.01, "#1E2430", r: 0.1)
+        case .ethernetCable:
+            // Coiled, with a clear RJ45 plug (gold contacts and its clip) at each end.
+            let wire: Float = 0.28
+            let coilPath = coil(centre: [0, 0, 0], radius: 3.3, wire: wire)
+            b.tube(coilPath, radius: wire, c, smooth: false)
+            let start = coilPath[0], end = coilPath[coilPath.count - 1]
+            for (from, x, z, dir) in [(end, Float(4.0), Float(1.6), Float(1)), (start, Float(-4.0), Float(-1.6), Float(-1))] {
+                b.tube([from, [x, wire, z]], radius: wire, c)
+                b.box(1.3, 0.75, 0.95, at: x + dir * 0.6, 0.38, z, Hex.shade(c, 0.8), r: 0.2)
+                b.clearBox(1.6, 0.85, 1.15, at: x + dir * 1.9, 0.43, z, "#E8F1F8", opacity: 0.55, r: 0.08)
+                for k in 0..<4 {
+                    b.box(0.5, 0.05, 0.08, at: x + dir * 2.35, 0.82, z - 0.36 + Float(k) * 0.24, "#D4AF37", metal: true)
+                }
+                b.box(1.0, 0.2, 0.45, at: x + dir * 1.6, 0.95, z, "#E8F1F8", r: 0.05)
+            }
+        case .usbCHub:
+            // A slim aluminium hub on a short cable: HDMI, two USB-A, USB-C and a card slot
+            // along its front edge.
+            let bodyW = w - 4.5
+            let x0 = w / 2 - bodyW / 2
+            b.extrude(roundedRectOutline(width: bodyW, height: dp, radius: 0.9).map { $0 + SIMD2<Float>(x0, 0) },
+                      thickness: h, bevel: 0.45, plane: .xz, c, smooth: 0, rough: 0.35)
+            b.box(bodyW - 1.2, 0.03, dp - 1.2, at: x0, h + 0.005, 0, Hex.shade(c, 1.12), r: 0.5, rough: 0.3)
+            let ports: [(Float, Float, Float)] = [(1.5, 0.5, 0.15), (1.25, 0.45, 0.06), (1.25, 0.45, 0.06),
+                                                  (0.9, 0.3, 0.14), (2.2, 0.18, 0.05)]
+            var px = x0 - bodyW / 2 + 0.9
+            for (pw, ph, pr) in ports {
+                b.box(pw, ph, 0.1, at: px + pw / 2, h / 2, dp / 2 + 0.01, "#1E2228", r: pr)
+                px += pw + 0.35
+            }
+            let tail: [SIMD3<Float>] = [[x0 - bodyW / 2 + 0.2, h / 2, 0], [x0 - bodyW / 2 - 1.2, 0.35, 0.2],
+                                        [-w / 2 + 2.6, 0.3, 0.9], [-w / 2 + 2.0, 0.3, 1.0]]
+            b.tube(tail, radius: 0.22, Hex.shade(c, 0.6))
+            b.box(1.4, 0.55, 0.95, at: -w / 2 + 1.3, 0.3, 1.0, c, r: 0.25)
+            b.box(0.8, 0.28, 0.7, at: -w / 2 + 0.2, 0.3, 1.0, metal, r: 0.12, metal: true)
 
         case .travelRouter:
             // A slim white travel router with a small status display and its ports along one end.
@@ -945,6 +1015,18 @@ enum ModelFactory {
             b.cylinder(0.1, radius: 0.45, at: 0, h + 0.02, 0.6, Hex.shade(c, 1.35), rough: 0.3)
             b.box(w * 0.7, 0.04, 0.12, at: 0, h + 0.005, -dp / 2 + headLength + 0.25, Hex.shade(c, 1.25))
             b.box(0.9, 0.3, 0.08, at: 0, h / 2, dp / 2 + 0.01, "#15171B", r: 0.1)
+        case .babyChangingMat:
+            // Folded up, padded, with a polka-dot print and a strap with a snap round it.
+            b.extrude(roundedRectOutline(width: w, height: dp, radius: 1.4), thickness: h, bevel: 0.8, plane: .xz, c,
+                      smooth: 0, rough: 0.8)
+            b.box(w - 2, 0.05, 0.12, at: 0, h * 0.5, dp / 2 + 0.01, Hex.shade(c, 0.8))
+            for x in [-9.5, -5.0, -0.5, 4.0] as [Float] {
+                for z in [-5.0, 0, 5.0] as [Float] {
+                    b.cylinder(0.04, radius: 0.6, at: x, h + 0.01, z, "#FFFFFF", rough: 0.8)
+                }
+            }
+            b.box(2.2, h + 0.3, dp + 0.3, at: w * 0.32, h / 2, 0, Hex.shade(c, 0.7), r: 0.4, rough: 0.8)
+            b.cylinder(0.12, radius: 0.5, at: w * 0.32, h + 0.18, 0, metal, rough: 0.25, metal: true)
         case .smartphone:
             // Face up: the case, the glass screen with a wallpaper and the camera cut-out, and
             // the buttons on its sides.

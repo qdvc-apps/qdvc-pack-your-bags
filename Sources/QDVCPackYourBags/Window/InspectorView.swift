@@ -162,7 +162,7 @@ struct OptionsSection: View {
 
     var body: some View {
         let kind = object.kind
-        if kind.hasPlug || kind == .plugAdapter || kind == .suitcase || kind == .outerwear || kind == .powerbank
+        if kind.hasPlug || kind == .plugAdapter || kind == .suitcase || kind == .outerwear || kind.isSpareLithiumBattery
             || kind.isLiquid || object.isBag || kind.colourLabel != nil || kind == .wiredEarphones || kind == .towel
             || kind.supportsPattern {
             Section("Details") {
@@ -215,7 +215,7 @@ struct OptionsSection: View {
                         ColorPicker("Stripe colour", selection: stripeColourBinding, supportsOpacity: false)
                     }
                 }
-                if kind == .powerbank {
+                if kind.isSpareLithiumBattery {
                     OptionalIntField(title: "Capacity", value: $object.options.capacityMilliampHours, suffix: "mAh")
                     if let wh = object.options.wattHours {
                         Text("About \(Int(wh.rounded())) Wh (at 3.7 V)").font(.caption).foregroundStyle(.secondary)

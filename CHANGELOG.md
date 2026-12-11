@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.1
+
+- New app icon: a flatlay of an open suitcase, a shirt, a passport and a backpack on four platforms
+  (draft E).
+- New: wireless powerbank (magnetic; the same cabin rules as any powerbank, with its capacity), laptop
+  sleeve and reusable shopping bag (organisers), baby changing mat, ethernet cable and USB-C multiport
+  adapter.
+- The wireless charging cable, smart thermometer and microfibre cloth can be recoloured.
+
 ## 0.5.0
 
 - Right-click something in the 3D view for the same menu as in the outline, with "Show in Sidebar"

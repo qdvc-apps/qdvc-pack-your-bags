@@ -2,19 +2,15 @@
 """Generate the app icon: Resources/AppIcon.svg (vector master) and
 Resources/AppIcon.icns (every macOS size, rendered natively from the vector).
 
-The design is a soft, rounded hard-shell suitcase in isometric view, in
-pastel sky blue with travel stickers and a sunny luggage tag, with a passport
-lying in front of it. It sits on a pale peach-to-pink gradient tile in the
-"Sherbet" palette, drawn in the macOS 26 Liquid Glass style, like the icons
-of QDVC Articulate, Meetings, Nice Mail and the other QDVC macOS apps. (Meadow,
-Sage, Sea Glass, Lagoon, Dusk, Teal, Slate, Butter and Empirics' cantaloupe
-are taken.) It was chosen from four drafts, which are kept in
-design/icon-options/icon-options.png.
-
-The suitcase's rounded edges are real geometry, not a filter: its outline is
-the convex hull of the projected corner spheres of a box with rounded edges
-(an orthographic projection turns every sphere into a circle), and each flat
-face is a rounded rectangle drawn in its own plane through an SVG matrix.
+The design is a flatlay seen from above: a 2x2 grid of platforms on the app's
+Linen table, with bags in the top-left and bottom-right cells (an open
+suitcase with packed clothes, and a backpack) and other things in the
+top-right and bottom-left (a folded gingham shirt, and a passport with a
+boarding pass). Each thing has thickness: it's seen slightly from the front,
+as in the app's angled view, so its sides show below its top, which is shaded
+from a light at the top left. It was chosen as draft E from the drafts in
+design/icon-options-flatlay/ (A's layout in D's colours); the first icon, a
+suitcase in isometric view, was chosen from design/icon-options/.
 
 Geometry follows Apple's macOS icon template: a 1024x1024 canvas holding an
 824x824 tile (100 px transparent margin) with a 185.4 px continuous-curvature
@@ -24,8 +20,8 @@ draws for continuous corners, as reverse-engineered and published by PaintCode
 
 Usage:
 
-    python3 tools/make_icon.py            # writes Resources/AppIcon.{svg,icns}
-    python3 tools/make_icon.py --preview  # also writes build/icon-preview.png (1024 px)
+    python3 tools/py            # writes Resources/AppIcon.{svg,icns}
+    python3 tools/py --preview  # also writes build/icon-preview.png (1024 px)
                                           # and build/icon-sizes.png (512/128/32/16 px; needs Pillow)
 
 Requires rsvg-convert (macOS: `brew install librsvg`; Debian/Ubuntu:
@@ -46,31 +42,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 RESOURCES = ROOT / "Resources"
 
+
 # ---------------------------------------------------------------------------
-# Palette ("Sherbet"). The tile is pale peach shading to soft pink; the deep
-# tone tints the suitcase's shadow so it stays warm rather than grey.
+# "Sherbet": the first icon's tile colours (pale peach shading to soft pink),
+# kept for the drafts in design/icon-options-flatlay/, which borrow them.
 
 BG_TOP = "#FFF6EE"
 BG_DEEP = "#F7B9C8"
 SHADOW_TINT = "#C0577A"
-
-# The suitcase: pastel sky blue, lit from the top left.
-CASE_TOP = "#E3F2FF"
-CASE_FRONT_LIGHT, CASE_FRONT_DEEP = "#BFE1FF", "#94C8F5"
-CASE_SIDE_LIGHT, CASE_SIDE_DEEP = "#86BBEB", "#6AA3DB"
-CASE_EDGE = "#A4D0F7"          # the rounded edges between the faces
-RIB = "#FFFFFF"
-WHEEL = "#3B4A7A"
-HANDLE = "#FFFDF8"
-
-# Stickers and tag.
-STAR = "#FFD166"
-HEART = "#FF8FAB"
-DOT = "#7ED9B9"
-TAG = "#FFC94D"
-
-PASSPORT_TOP, PASSPORT_EDGE = "#5468B3", "#3D4F8F"
-GOLD = "#FFE08A"
+SHERBET = (BG_TOP, BG_DEEP)
 
 # ---------------------------------------------------------------------------
 # Apple's template geometry.
@@ -115,83 +95,6 @@ def continuous_rounded_rect(x, y, w, h, r):
 
 TILE = continuous_rounded_rect(TILE_ORIGIN, TILE_ORIGIN, TILE_SIZE, TILE_SIZE, CORNER_RADIUS)
 
-# ---------------------------------------------------------------------------
-# Isometric projection. Model axes: x to the lower right, y to the lower left,
-# z up. Every unit axis projects to length 1 (a uniformly scaled orthographic
-# projection), so a sphere of radius r projects to a circle of radius
-# r * ISO_SPHERE.
-
-COS30, SIN30 = math.cos(math.radians(30)), 0.5
-ISO_SPHERE = math.sqrt(1.5)
-
-# Where the model origin lands on the canvas (chosen so the drawing is centred).
-OX, OY = 0.0, 0.0
-
-
-def P(x, y, z):
-    return OX + (x - y) * COS30, OY + (x + y) * SIN30 - z
-
-
-def pts(points):
-    return " ".join(f"{x:.1f},{y:.1f}" for x, y in points)
-
-
-def convex_hull(points):
-    """Andrew's monotone chain."""
-    points = sorted(set(points))
-    if len(points) <= 2:
-        return points
-
-    def cross(o, a, b):
-        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-
-    lower, upper = [], []
-    for p in points:
-        while len(lower) >= 2 and cross(lower[-2], lower[-1], p) <= 0:
-            lower.pop()
-        lower.append(p)
-    for p in reversed(points):
-        while len(upper) >= 2 and cross(upper[-2], upper[-1], p) <= 0:
-            upper.pop()
-        upper.append(p)
-    return lower[:-1] + upper[:-1]
-
-
-def rounded_box_outline(x0, y0, z0, w, d, h, r):
-    """Projected outline of a box with edges rounded to radius r."""
-    samples = []
-    for cx in (x0 + r, x0 + w - r):
-        for cy in (y0 + r, y0 + d - r):
-            for cz in (z0 + r, z0 + h - r):
-                px, py = P(cx, cy, cz)
-                for k in range(48):
-                    t = k / 48 * 2 * math.pi
-                    samples.append((round(px + r * ISO_SPHERE * math.cos(t), 2),
-                                    round(py + r * ISO_SPHERE * math.sin(t), 2)))
-    return convex_hull(samples)
-
-
-# Planes as SVG matrices, mapping local 2D coordinates (u to the right, v down)
-# to the canvas.
-
-def plane_y(y):
-    """The vertical plane y = const (faces the lower left). u = x, v = -z."""
-    ex, ey = P(1, y, 0)[0] - P(0, y, 0)[0], P(1, y, 0)[1] - P(0, y, 0)[1]
-    e = P(0, y, 0)
-    return f"matrix({ex:.5f} {ey:.5f} 0 1 {e[0]:.2f} {e[1]:.2f})"
-
-
-def plane_x(x):
-    """The vertical plane x = const (faces the lower right). u = -y (so u grows to the right), v = -z."""
-    e = P(x, 0, 0)
-    return f"matrix({COS30:.5f} {-SIN30:.5f} 0 1 {e[0]:.2f} {e[1]:.2f})"
-
-
-def plane_z(z):
-    """The horizontal plane z = const. u = x, v = y."""
-    e = P(0, 0, z)
-    return f"matrix({COS30:.5f} {SIN30:.5f} {-COS30:.5f} {SIN30:.5f} {e[0]:.2f} {e[1]:.2f})"
-
 
 def star_path(cx, cy, r_out, r_in, n=5):
     p = []
@@ -209,150 +112,276 @@ def heart_path(cx, cy, s):
 
 
 # ---------------------------------------------------------------------------
-# The drawing.
+# The drawing (draft E).
 
-W, D, H, R = 360, 172, 428, 50          # suitcase: width (x), depth (y), height (z), edge radius
-PW, PD, PT, PR = 136, 184, 17, 15       # passport, lying flat beside the suitcase
-PX, PY = W + 34, 58
-
-
-def suitcase():
-    out = []
-    # Wheels, peeking out from under the rounded bottom.
-    for wx, wy in ((R + 6, D - R + 10), (W - R - 6, D - R + 10), (W - R + 10, R + 6)):
-        x, y = P(wx, wy, -6)
-        out.append(f'<ellipse cx="{x:.1f}" cy="{y + 4:.1f}" rx="25" ry="20" fill="{WHEEL}"/>')
-        out.append(f'<ellipse cx="{x - 4:.1f}" cy="{y:.1f}" rx="9" ry="7" fill="#FFFFFF" opacity="0.45"/>')
-    # Body: the rounded outline, then each flat face inset by the edge radius.
-    out.append(f'<polygon points="{pts(rounded_box_outline(0, 0, 0, W, D, H, R))}" fill="url(#caseedge)"/>')
-    out.append(f'<g transform="{plane_z(H)}"><rect x="{R * 0.55:.1f}" y="{R * 0.55:.1f}" width="{W - R * 1.1:.1f}" '
-               f'height="{D - R * 1.1:.1f}" rx="{R * 0.9:.1f}" fill="{CASE_TOP}"/></g>')
-    out.append(f'<g transform="{plane_y(D)}"><rect x="{R * 0.55:.1f}" y="{-(H - R * 0.55):.1f}" '
-               f'width="{W - R * 1.1:.1f}" height="{H - R * 1.1:.1f}" rx="{R * 0.9:.1f}" fill="url(#casefront)"/>')
-    # Ribs on the front face.
-    for f in (0.25, 0.5, 0.75):
-        u = W * f
-        out.append(f'<line x1="{u:.1f}" y1="{-(H - 64)}" x2="{u:.1f}" y2="-64" stroke="{CASE_FRONT_DEEP}" '
-                   'stroke-width="18" stroke-linecap="round"/>')
-        out.append(f'<line x1="{u - 4:.1f}" y1="{-(H - 64)}" x2="{u - 4:.1f}" y2="-64" stroke="{RIB}" '
-                   'stroke-opacity="0.9" stroke-width="5" stroke-linecap="round"/>')
-    # Travel stickers on the front face.
-    out.append(f'<path d="{star_path(W * 0.37, -H * 0.70, 46, 21)}" fill="{STAR}" stroke="#FFFFFF" '
-               'stroke-width="7" stroke-linejoin="round"/>')
-    out.append(f'<path d="{heart_path(W * 0.62, -H * 0.42, 40)}" fill="{HEART}" stroke="#FFFFFF" stroke-width="7" '
-               'stroke-linejoin="round"/>')
-    out.append(f'<circle cx="{W * 0.33:.1f}" cy="{-H * 0.27:.1f}" r="34" fill="{DOT}" stroke="#FFFFFF" '
-               'stroke-width="7"/>')
-    out.append(f'<circle cx="{W * 0.33:.1f}" cy="{-H * 0.27:.1f}" r="13" fill="#FFFFFF" opacity="0.85"/>')
-    out.append('</g>')
-    # Side face, with one rib and the luggage tag.
-    out.append(f'<g transform="{plane_x(W)}"><rect x="{-(D - R * 0.55):.1f}" y="{-(H - R * 0.55):.1f}" '
-               f'width="{D - R * 1.1:.1f}" height="{H - R * 1.1:.1f}" rx="{R * 0.9:.1f}" fill="url(#caseside)"/>')
-    out.append(f'<line x1="{-D * 0.5:.1f}" y1="{-(H - 70)}" x2="{-D * 0.5:.1f}" y2="-70" stroke="#FFFFFF" '
-               'stroke-opacity="0.35" stroke-width="8" stroke-linecap="round"/>')
-    out.append(f'<path d="M{-D * 0.30:.1f},{-H + 52} C{-D * 0.30:.1f},{-H + 90} {-D * 0.40:.1f},{-H + 100} '
-               f'{-D * 0.42:.1f},{-H + 122}" fill="none" stroke="{TAG}" stroke-width="6" stroke-linecap="round"/>')
-    out.append(f'<rect x="{-D * 0.66:.1f}" y="{-H + 118}" width="{D * 0.48:.1f}" height="104" rx="16" fill="{TAG}"/>')
-    out.append(f'<circle cx="{-D * 0.42:.1f}" cy="{-H + 140}" r="8" fill="#FFFFFF"/>')
-    out.append(f'<rect x="{-D * 0.58:.1f}" y="{-H + 166}" width="{D * 0.32:.1f}" height="9" rx="4.5" fill="#FFFFFF" '
-               'opacity="0.85"/>')
-    out.append(f'<rect x="{-D * 0.58:.1f}" y="{-H + 188}" width="{D * 0.22:.1f}" height="9" rx="4.5" fill="#FFFFFF" '
-               'opacity="0.85"/>')
-    out.append('</g>')
-    # Carry handle: an arch standing on the top, in the plane y = D / 2.
-    u0, u1, top = W * 0.33, W * 0.67, H + 48
-    arch = (f"M{u0:.1f},{-H + 6} L{u0:.1f},{-top + 22} Q{u0:.1f},{-top} {u0 + 22:.1f},{-top} "
-            f"L{u1 - 22:.1f},{-top} Q{u1:.1f},{-top} {u1:.1f},{-top + 22} L{u1:.1f},{-H + 6}")
-    out.append(f'<g transform="{plane_y(D / 2)}">'
-               f'<path d="{arch}" fill="none" stroke="{CASE_SIDE_DEEP}" stroke-width="30" stroke-linecap="round" '
-               'stroke-linejoin="round"/>'
-               f'<path d="{arch}" fill="none" stroke="{HANDLE}" stroke-width="20" stroke-linecap="round" '
-               'stroke-linejoin="round"/></g>')
-    # Glass highlight along the top-left of the front face.
-    out.append(f'<g transform="{plane_y(D)}"><rect x="{R * 0.9:.1f}" y="{-(H - R * 0.9):.1f}" width="22" '
-               f'height="{H * 0.55:.1f}" rx="11" fill="#FFFFFF" opacity="0.55"/></g>')
-    return out
+# Object colours, from the app's catalogue where it has one.
+CASE, CASE_DEEP, CASE_LIGHT, CASE_LINING = "#9CCBF2", "#6AA3DB", "#BFE1FF", "#EAF5FF"
+PACK, PACK_DEEP, PACK_LIGHT = "#F4A6A6", "#DE7F88", "#F9C6C3"
+SHIRT, SHIRT_DEEP = "#8DB6E6", "#5F8CC4"
+NAVY, GOLD = "#2F4A8A", "#FFE08A"
+INK = "#3B4A7A"
+STAR, HEART, MINT, CORAL = "#FFD166", "#FF8FAB", "#7ED9B9", "#FF9E8A"
+# The app's Linen table: the tile's gradient, top to bottom.
+LINEN = ("#E9E2D9", "#D2C7BA")
 
 
-def passport():
-    out = []
-    # The thin slab: its bottom outline (darker) under its top (lighter).
-    out.append(f'<g transform="{plane_z(0)}"><rect x="{PX}" y="{PY}" width="{PW}" height="{PD}" rx="{PR}" '
-               f'fill="{PASSPORT_EDGE}"/></g>')
-    for dz in range(1, PT):
-        out.append(f'<g transform="{plane_z(dz)}"><rect x="{PX}" y="{PY}" width="{PW}" height="{PD}" rx="{PR}" '
-                   f'fill="{PASSPORT_EDGE}"/></g>')
-    out.append(f'<g transform="{plane_z(PT)}"><rect x="{PX}" y="{PY}" width="{PW}" height="{PD}" rx="{PR}" '
-               f'fill="{PASSPORT_TOP}"/>'
-               f'<circle cx="{PX + PW / 2}" cy="{PY + PD * 0.44:.1f}" r="32" fill="none" stroke="{GOLD}" stroke-width="8"/>'
-               f'<path d="M{PX + PW / 2 - 32},{PY + PD * 0.44:.1f} L{PX + PW / 2 + 32},{PY + PD * 0.44:.1f} '
-               f'M{PX + PW / 2},{PY + PD * 0.44 - 32:.1f} Q{PX + PW / 2 + 22},{PY + PD * 0.44:.1f} '
-               f'{PX + PW / 2},{PY + PD * 0.44 + 32:.1f} Q{PX + PW / 2 - 22},{PY + PD * 0.44:.1f} '
-               f'{PX + PW / 2},{PY + PD * 0.44 - 32:.1f}" fill="none" stroke="{GOLD}" stroke-width="5"/></g>')
-    return out
+def g(cx, cy, body, s=1.0, rot=0.0, extra=""):
+    return f'<g transform="translate({cx:.1f} {cy:.1f}) rotate({rot:.1f}) scale({s:.3f})"{extra}>{body}</g>'
 
 
-def _bounds():
-    """Canvas bounds of the drawing at OX = OY = 0."""
-    outline = rounded_box_outline(0, 0, 0, W, D, H, R)
-    extra = [P(PX, PY, 0), P(PX + PW, PY, 0), P(PX, PY + PD, 0), P(PX + PW, PY + PD, 0), P(W / 2, D / 2, H + 60)]
-    xs = [x for x, _ in outline + extra]
-    ys = [y for _, y in outline + extra]
-    return min(xs), max(xs), min(ys), max(ys)
+# ---------------------------------------------------------------------------
+# Things seen from straight above, drawn about the origin, about 240 px across.
 
 
-def icon_svg():
-    global OX, OY
-    OX = OY = 0.0
-    x0, x1, y0, y1 = _bounds()
-    OX, OY = 512 - (x0 + x1) / 2, 530 - (y0 + y1) / 2
-
+def frame(inner, bg=SHERBET, tint=SHADOW_TINT, extra_defs=""):
     sigma = SHADOW_BLUR_RADIUS / 2
-    defs = [
+    defs = (
         '<linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1">'
-        f'<stop offset="0" stop-color="{BG_TOP}"/><stop offset="1" stop-color="{BG_DEEP}"/></linearGradient>',
-        '<radialGradient id="glow" cx="0.30" cy="0.18" r="0.75">'
-        '<stop offset="0" stop-color="#FFFFFF" stop-opacity="0.45"/>'
-        '<stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>',
-        '<linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">'
-        '<stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22"/>'
-        '<stop offset="0.40" stop-color="#FFFFFF" stop-opacity="0.03"/>'
-        '<stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>',
-        '<linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">'
-        '<stop offset="0" stop-color="#FFFFFF" stop-opacity="0.75"/>'
-        '<stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.12"/>'
-        '<stop offset="1" stop-color="#FFFFFF" stop-opacity="0.35"/></linearGradient>',
-        # Face gradients use each shape's own bounding box, so they follow the plane's matrix.
-        '<linearGradient id="caseedge" x1="0" y1="0" x2="0.6" y2="1">'
-        f'<stop offset="0" stop-color="{CASE_TOP}"/><stop offset="0.45" stop-color="{CASE_EDGE}"/>'
-        f'<stop offset="1" stop-color="{CASE_SIDE_DEEP}"/></linearGradient>',
-        '<linearGradient id="casefront" x1="0" y1="0" x2="0" y2="1">'
-        f'<stop offset="0" stop-color="{CASE_FRONT_LIGHT}"/><stop offset="1" stop-color="{CASE_FRONT_DEEP}"/></linearGradient>',
-        '<linearGradient id="caseside" x1="0" y1="0" x2="0" y2="1">'
-        f'<stop offset="0" stop-color="{CASE_SIDE_LIGHT}"/><stop offset="1" stop-color="{CASE_SIDE_DEEP}"/></linearGradient>',
-        f'<clipPath id="clip"><path d="{TILE}"/></clipPath>',
-        # Apple template shadow: black, 28 px blur radius, 12 px down, 50 %.
+        f'<stop offset="0" stop-color="{bg[0]}"/><stop offset="1" stop-color="{bg[1]}"/></linearGradient>'
+        '<radialGradient id="glow" cx="0.30" cy="0.18" r="0.75"><stop offset="0" stop-color="#FFFFFF" '
+        'stop-opacity="0.45"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>'
+        '<linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" '
+        'stop-opacity="0.22"/><stop offset="0.40" stop-color="#FFFFFF" stop-opacity="0.03"/>'
+        '<stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>'
+        '<linearGradient id="edge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" '
+        'stop-opacity="0.75"/><stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.12"/>'
+        '<stop offset="1" stop-color="#FFFFFF" stop-opacity="0.35"/></linearGradient>'
+        f'<clipPath id="clip"><path d="{TILE}"/></clipPath>'
         '<filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">'
         f'<feGaussianBlur in="SourceAlpha" stdDeviation="{sigma}"/><feOffset dy="{SHADOW_OFFSET_Y}"/>'
         f'<feComponentTransfer><feFuncA type="linear" slope="{SHADOW_OPACITY}"/></feComponentTransfer>'
-        '<feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>',
-        # Tinted shadow under the suitcase and passport.
+        '<feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
         '<filter id="objshadow" x="-30%" y="-30%" width="160%" height="160%">'
-        '<feGaussianBlur in="SourceAlpha" stdDeviation="16"/><feOffset dx="0" dy="18"/>'
-        f'<feFlood flood-color="{SHADOW_TINT}" flood-opacity="0.35"/><feComposite operator="in" in2="SourceAlpha"/>'
-        '<feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>',
-    ]
-    parts = [
-        f'<g filter="url(#shadow)"><path d="{TILE}" fill="url(#bg)"/></g>',
-        '<g clip-path="url(#clip)">',
-        '<rect x="100" y="100" width="824" height="824" fill="url(#glow)"/>',
-        '<g filter="url(#objshadow)">', *suitcase(), *passport(), '</g>',
-        '<rect x="100" y="100" width="824" height="824" fill="url(#sheen)"/>',
-        '</g>',
-        f'<path d="{TILE}" fill="none" stroke="url(#edge)" stroke-width="6"/>',
-    ]
+        '<feGaussianBlur in="SourceAlpha" stdDeviation="10"/><feOffset dx="0" dy="10"/>'
+        f'<feFlood flood-color="{tint}" flood-opacity="0.35"/><feComposite operator="in" in2="SourceAlpha"/>'
+        '<feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
+        '<filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="12"/></filter>'
+        + extra_defs
+    )
     return ('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">'
-            f'<defs>{"".join(defs)}</defs>{"".join(parts)}</svg>\n')
+            f'<defs>{defs}</defs>'
+            f'<g filter="url(#shadow)"><path d="{TILE}" fill="url(#bg)"/></g>'
+            '<g clip-path="url(#clip)">'
+            '<rect x="100" y="100" width="824" height="824" fill="url(#glow)"/>'
+            f'{inner}'
+            '<rect x="100" y="100" width="824" height="824" fill="url(#sheen)"/>'
+            '</g>'
+            f'<path d="{TILE}" fill="none" stroke="url(#edge)" stroke-width="6"/></svg>\n')
+
+
+# The four cells: top-left, top-right, bottom-left, bottom-right.
+CELL, GAP = 322, 34
+X0 = 512 - CELL - GAP / 2
+CELLS = [(X0 + c * (CELL + GAP), X0 + r * (CELL + GAP)) for r in (0, 1) for c in (0, 1)]
+
+
+def centre(i):
+    x, y = CELLS[i]
+    return x + CELL / 2, y + CELL / 2
+
+
+E_TINT = "#6E5A48"
+
+
+def ext(d, depth, side, step=1.5, layers=None):
+    """The sides of a shape with outline `d`, `depth` px thick: copies stepping down the screen.
+    `layers` optionally colours the side in bands, as [(from, to, colour)] in px from the top."""
+    out = []
+    k = depth
+    while k > 0:
+        colour = side
+        for a, b, c in layers or []:
+            if a <= k <= b:
+                colour = c
+        out.append(f'<path d="{d}" transform="translate(0 {k:.1f})" fill="{colour}"/>')
+        k -= step
+    return "".join(out)
+
+
+def rr(x, y, w, h, r):
+    """A rounded rectangle as a path."""
+    r = min(r, w / 2, h / 2)
+    return (f"M{x + r},{y} H{x + w - r} A{r},{r} 0 0 1 {x + w},{y + r} V{y + h - r} A{r},{r} 0 0 1 {x + w - r},{y + h} "
+            f"H{x + r} A{r},{r} 0 0 1 {x},{y + h - r} V{y + r} A{r},{r} 0 0 1 {x + r},{y} Z")
+
+
+def top(d, fill, uid, highlight=0.5, rim="#FFFFFF"):
+    """A top face: its fill, a soft highlight at the top left, and a light rim along the top edge."""
+    return (f'<path d="{d}" fill="{fill}"/>'
+            f'<clipPath id="c{uid}"><path d="{d}"/></clipPath>'
+            f'<g clip-path="url(#c{uid})"><path d="{d}" fill="url(#gloss)" opacity="{highlight}"/>'
+            f'<path d="{d}" fill="none" stroke="{rim}" stroke-width="7" opacity="0.45" transform="translate(2 3)"/>'
+            '</g>')
+
+
+def grad(uid, light, deep, x2=0.7, y2=1):
+    return (f'<linearGradient id="{uid}" x1="0" y1="0" x2="{x2}" y2="{y2}">'
+            f'<stop offset="0" stop-color="{light}"/><stop offset="1" stop-color="{deep}"/></linearGradient>')
+
+
+E_DEFS = (
+    '<radialGradient id="gloss" cx="0.25" cy="0.15" r="0.75"><stop offset="0" stop-color="#FFFFFF" '
+    'stop-opacity="0.85"/><stop offset="0.45" stop-color="#FFFFFF" stop-opacity="0.18"/>'
+    '<stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>'
+    '<filter id="contact" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="9"/></filter>'
+    '<filter id="inner" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>'
+    + grad("eCase", "#D3EBFF", CASE) + grad("eLining", "#FFFFFF", "#DDEEFC")
+    + grad("eShirt", "#B5D2F2", SHIRT) + grad("eNavy", "#4864A8", NAVY) + grad("ePass", "#FFFFFF", "#F1ECE6")
+    + grad("eCoral", "#FFC2B4", CORAL) + grad("eStar", "#FFE6A3", STAR) + grad("ePocket", "#FCDDDA", PACK_LIGHT)
+    + '<radialGradient id="ePack" cx="0.35" cy="0.28" r="0.85"><stop offset="0" stop-color="#FBD0CD"/>'
+    f'<stop offset="0.6" stop-color="{PACK}"/><stop offset="1" stop-color="#EC9098"/></radialGradient>'
+    '<linearGradient id="eRoll" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5FC4A2"/>'
+    '<stop offset="0.35" stop-color="#C4F1E2"/><stop offset="1" stop-color="#4DB08F"/></linearGradient>'
+)
+
+
+def contact(d, dx=6, dy=16, opacity=0.38):
+    return (f'<path d="{d}" transform="translate({dx} {dy})" fill="{E_TINT}" opacity="{opacity}" '
+            'filter="url(#contact)"/>')
+
+
+def e_open_suitcase():
+    w, h, gap, depth = 112, 208, 12, 22
+    out = []
+    left, right = rr(-gap / 2 - w, -h / 2, w, h, 26), rr(gap / 2, -h / 2, w, h, 26)
+    out.append(contact(rr(-gap / 2 - w, -h / 2, 2 * w + gap, h, 26), dy=depth + 6))
+    # Handle on the base's outer edge, then the shells' sides, then their rims.
+    handle = rr(-gap / 2 - w - 16, -32, 26, 64, 12)
+    out.append(ext(handle, 14, "#2A3660") + top(handle, INK, "eh", 0.4))
+    out.append(f'<rect x="{-gap / 2 - 2}" y="-78" width="{gap + 4}" height="{156 + depth}" fill="{CASE_DEEP}"/>')
+    for i, d in enumerate((left, right)):
+        out.append(ext(d, depth, CASE_DEEP, layers=[(depth - 4, depth, "#5A92CB")]))
+        out.append(top(d, "url(#eCase)", f"es{i}", 0.55))
+    # Linings, sunk into the shells: an inner shadow along the top and left.
+    for i, x0 in enumerate((-gap / 2 - w, gap / 2)):
+        lin = rr(x0 + 13, -h / 2 + 13, w - 26, h - 26, 16)
+        out.append(f'<path d="{lin}" fill="url(#eLining)"/>')
+        out.append(f'<clipPath id="cl{i}"><path d="{lin}"/></clipPath>'
+                   f'<g clip-path="url(#cl{i})"><path d="{lin}" fill="none" stroke="{CASE_DEEP}" stroke-width="16" '
+                   'opacity="0.45" transform="translate(-4 -6)" filter="url(#inner)"/></g>')
+    # Packed in the base: a folded top, a rolled tee and a little pouch, each with its own thickness.
+    bx = -gap / 2 - w + 22
+    folded = rr(bx, -80, 68, 58, 10)
+    out.append(contact(folded, 3, 6, 0.3) + ext(folded, 9, "#E8826E") + top(folded, "url(#eCoral)", "ef", 0.45))
+    out.append(f'<path d="M{bx + 22},-80 L{bx + 34},-64 L{bx + 46},-80" fill="none" stroke="#FFFFFF" '
+               'stroke-width="5" stroke-linejoin="round"/>')
+    roll = rr(bx, -10, 68, 34, 17)
+    out.append(contact(roll, 3, 7, 0.3) + f'<path d="{roll}" fill="url(#eRoll)"/>')
+    out.append(f'<ellipse cx="{bx + 6}" cy="7" rx="6" ry="15" fill="#3FA383"/>'
+               f'<path d="M{bx + 4},0 Q{bx + 10},7 {bx + 4},14" fill="none" stroke="#C4F1E2" stroke-width="2.5"/>')
+    pouch = rr(bx, 40, 68, 42, 12)
+    out.append(contact(pouch, 3, 6, 0.3) + ext(pouch, 10, "#E7B240") + top(pouch, "url(#eStar)", "ep", 0.5))
+    out.append(f'<line x1="{bx + 8}" y1="50" x2="{bx + 60}" y2="50" stroke="#FFFFFF" stroke-width="4" '
+               'stroke-linecap="round" stroke-dasharray="1 8"/>')
+    # The lid: a zipped mesh pocket and crossed straps casting small shadows.
+    lx = gap / 2 + 13
+    pocket = rr(lx + 8, -78, w - 42, 72, 10)
+    out.append(contact(pocket, 2, 4, 0.2) + ext(pocket, 4, "#A9CDEF") + f'<path d="{pocket}" fill="#D4E9FB"/>')
+    out.append(f'<line x1="{lx + 14}" y1="-70" x2="{lx + w - 40}" y2="-70" stroke="{CASE_DEEP}" stroke-width="4" '
+               'stroke-linecap="round" stroke-dasharray="2 6"/>')
+    straps = f"M{lx + 6},12 L{lx + w - 32},86 M{lx + w - 32},12 L{lx + 6},86"
+    out.append(f'<path d="{straps}" stroke="{E_TINT}" stroke-width="10" stroke-linecap="round" opacity="0.25" '
+               'transform="translate(2 4)" filter="url(#contact)"/>')
+    out.append(f'<path d="{straps}" stroke="#86B9E6" stroke-width="10" stroke-linecap="round"/>'
+               f'<path d="{straps}" stroke="#E6F3FF" stroke-width="3" stroke-linecap="round" transform="translate(-1 -2)"/>')
+    out.append(f'<circle cx="{lx + (w - 26) / 2}" cy="51" r="9" fill="{CASE_DEEP}"/>'
+               f'<circle cx="{lx + (w - 26) / 2 - 2}" cy="48" r="3" fill="#FFFFFF" opacity="0.7"/>')
+    return g(0, -depth / 2, "".join(out))
+
+
+def e_shirt():
+    depth = 16
+    body = rr(-88, -104, 176, 214, 20)
+    out = [contact(body, dy=depth + 6),
+           ext(body, depth, SHIRT_DEEP, layers=[(5, 6.5, "#9DBFE8"), (10, 11.5, "#9DBFE8"), (depth - 3, depth, "#4E79AE")]),
+           top(body, "url(#eShirt)", "esh", 0.6)]
+    stripes = []
+    for i in range(-4, 5):
+        stripes.append(f'<rect x="{i * 22 - 7}" y="-104" width="11" height="214" fill="#FFFFFF" opacity="0.26"/>')
+        if -104 <= i * 24 <= 104:
+            stripes.append(f'<rect x="-88" y="{i * 24 - 6}" width="176" height="11" fill="#FFFFFF" opacity="0.26"/>')
+    out.append(f'<g clip-path="url(#cesh)">{"".join(stripes)}</g>')
+    # Placket, buttons with small shadows, the neck band and raised collar wings.
+    out.append(f'<line x1="0" y1="-66" x2="0" y2="110" stroke="{SHIRT_DEEP}" stroke-width="10"/>')
+    for y in (-34, 6, 46, 86):
+        out.append(f'<circle cx="1.5" cy="{y + 2.5}" r="6.5" fill="{E_TINT}" opacity="0.35"/>'
+                   f'<circle cx="0" cy="{y}" r="6.5" fill="#FFFFFF"/>')
+    out.append(f'<path d="M-40,-104 Q0,-72 40,-104" fill="none" stroke="#3E6AA4" stroke-width="12"/>')
+    for sx in (-1, 1):
+        wing = f"M{sx * 46},-106 L{sx * 2},-56 L{sx * 10},-106 Z"
+        out.append(f'<path d="{wing}" fill="{E_TINT}" opacity="0.3" transform="translate(3 6)" filter="url(#contact)"/>'
+                   + ext(wing, 4, "#D5DDEB", step=1) +
+                   f'<path d="{wing}" fill="#FFFFFF" stroke="#E3E8F2" stroke-width="2" stroke-linejoin="round"/>')
+    out.append(f'<path d="{rr(-66, -40, 40, 34, 6)}" fill="none" stroke="{SHIRT_DEEP}" stroke-width="4"/>')
+    return g(0, -depth / 2, "".join(out))
+
+
+def e_passport():
+    out = []
+    # The boarding pass, thin, tucked behind at an angle.
+    bp = rr(-58, -118, 150, 188, 12)
+    pass_parts = (contact(bp, 4, 8, 0.3) + ext(bp, 3, "#DCD3C8", step=1) + top(bp, "url(#ePass)", "ebp", 0.3)
+                  + f'<path d="M-58,-106 A12,12 0 0 1 -46,-118 H80 A12,12 0 0 1 92,-106 V-84 H-58 Z" fill="{CORAL}"/>'
+                  + "".join(f'<rect x="{44 + i * 7}" y="-70" width="{3 + (i % 3)}" height="38" fill="{INK}"/>'
+                            for i in range(6)))
+    out.append(f'<g transform="rotate(14)">{pass_parts}</g>')
+    # The passport: covers and pages along its edge, the emblem embossed in gold.
+    pp = rr(-70, -92, 140, 188, 14)
+    out.append(contact(pp, dy=18) + ext(pp, 12, NAVY, step=1,
+                                        layers=[(3, 9.5, "#F4ECDC"), (9.5, 12, "#1F3366")]))
+    out.append(top(pp, "url(#eNavy)", "epp", 0.35, rim="#9FB2E0"))
+    emblem = ('<circle cx="0" cy="-14" r="34" fill="none" stroke-width="7"/>'
+              '<path d="M-34,-14 L34,-14 M0,-48 Q24,-14 0,20 Q-24,-14 0,-48" fill="none" stroke-width="5"/>'
+              '<rect x="-36" y="42" width="72" height="10" rx="5" stroke="none"/>')
+    out.append(f'<g stroke="#1B2D5C" fill="#1B2D5C" transform="translate(1.5 2.5)">{emblem}</g>'
+               f'<g stroke="{GOLD}" fill="{GOLD}">{emblem}</g>'
+               f'<rect x="-24" y="62" width="48" height="8" rx="4" fill="{GOLD}" opacity="0.7"/>')
+    return g(0, -8, "".join(out))
+
+
+def e_backpack():
+    depth = 28
+    body = ("M-90,108 L-90,-30 C-90,-96 -52,-114 0,-114 C52,-114 90,-96 90,-30 L90,108 "
+            "Q90,120 78,120 L-78,120 Q-90,120 -90,108 Z")
+    out = [contact(body, dy=depth + 8)]
+    # The grab loop, a little tube: dark underneath, lighter on top.
+    loop = "M-24,-108 C-24,-150 24,-150 24,-108"
+    out.append(f'<path d="{loop}" fill="none" stroke="#B85F69" stroke-width="15" stroke-linecap="round" '
+               'transform="translate(0 6)"/>'
+               f'<path d="{loop}" fill="none" stroke="{PACK_DEEP}" stroke-width="13" stroke-linecap="round"/>'
+               f'<path d="{loop}" fill="none" stroke="#FBD0CD" stroke-width="4" stroke-linecap="round" '
+               'transform="translate(-2 -3)"/>')
+    out.append(ext(body, depth, PACK_DEEP, layers=[(depth - 6, depth, "#C96B76"), (8, 10, "#E89AA0")]))
+    out.append(top(body, "url(#ePack)", "ebk", 0.55))
+    out.append('<path d="M-70,-26 C-70,-80 -40,-94 0,-94 C40,-94 70,-80 70,-26" fill="none" stroke="#FFFFFF" '
+               'stroke-width="5" stroke-linecap="round" stroke-dasharray="2 9" opacity="0.9"/>')
+    pocket = rr(-64, 14, 128, 88, 26)
+    out.append(contact(pocket, 3, 10, 0.35) + ext(pocket, 10, PACK_DEEP) + top(pocket, "url(#ePocket)", "epk", 0.5))
+    out.append('<line x1="-46" y1="34" x2="46" y2="34" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>'
+               f'<rect x="34" y="28" width="10" height="24" rx="4" fill="{INK}"/>')
+    star = star_path(-40, -36, 23, 10)
+    out.append(ext(star, 3, "#E7B240", step=1)
+               + f'<path d="{star}" fill="url(#eStar)" stroke="#FFFFFF" stroke-width="4" stroke-linejoin="round"/>')
+    return g(0, -depth / 2 + 4, "".join(out))
+
+
+def icon_svg():
+    """The whole icon, as an SVG document."""
+    inner = []
+    thick = 12
+    for x, y in CELLS:
+        inner.append(f'<rect x="{x}" y="{y + thick + 6}" width="{CELL}" height="{CELL}" rx="46" fill="#7A6654" '
+                     'opacity="0.28" filter="url(#soft)"/>')
+        inner.append(f'<rect x="{x}" y="{y + thick}" width="{CELL}" height="{CELL}" rx="46" fill="#CFC4B7"/>')
+        inner.append(f'<rect x="{x}" y="{y}" width="{CELL}" height="{CELL}" rx="46" fill="url(#ePlatform)"/>')
+        inner.append(f'<rect x="{x + 2}" y="{y + 2}" width="{CELL - 4}" height="{CELL - 4}" rx="44" fill="none" '
+                     'stroke="#FFFFFF" stroke-width="3" opacity="0.8"/>')
+    things = [(e_open_suitcase(), 0.98), (e_shirt(), 0.95), (e_passport(), 0.95), (e_backpack(), 0.95)]
+    for i, (body, s) in enumerate(things):
+        cx, cy = centre(i)
+        inner.append(g(cx, cy, body, s))
+    defs = E_DEFS + grad("ePlatform", "#FBF8F4", "#EEE7DF", 0.3, 1)
+    return frame("".join(inner), bg=LINEN, tint=E_TINT, extra_defs=defs)
 
 
 # ---------------------------------------------------------------------------

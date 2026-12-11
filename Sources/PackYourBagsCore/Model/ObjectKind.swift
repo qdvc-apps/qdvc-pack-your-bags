@@ -61,7 +61,7 @@ public enum ObjectKind: String, Codable, CaseIterable, Sendable {
     // Level 1 bags
     case weekender, backpack, suitcase, pramBag, slingBag, handbag
     // Level 2 bags
-    case pouch, resealableBag, documentFolder, garbageBag
+    case pouch, resealableBag, documentFolder, garbageBag, laptopSleeve, shoppingBag
     // Items
     case trousers, shirt, underwear, socks, belt, outerwear, flipFlops, sneakers
     case laptop, iecCable, usbCCable, smallTray, plugAdapter, multiPortCharger, compactUSBPlug, usbFan, powerbank
@@ -78,6 +78,7 @@ public enum ObjectKind: String, Codable, CaseIterable, Sendable {
     case wirelessCharger = "watchCharger"
     case simEjectPaperclip
     case smartThermometer, shaver, smartphone, wallet
+    case wirelessPowerbank, babyChangingMat, ethernetCable, usbCHub
     case passport, vaccinationPapers, hotelBooking, otherDocument, foreignCurrency
     case other
 
@@ -90,7 +91,7 @@ public enum ObjectKind: String, Codable, CaseIterable, Sendable {
     public var colourHex: String { info.colour }
     public var isDocument: Bool { category == .documents }
     public var isLiquid: Bool { [.shampoo, .toothpaste, .bodyLotion, .sunscreen].contains(self) }
-    public var isSpareLithiumBattery: Bool { self == .powerbank }
+    public var isSpareLithiumBattery: Bool { self == .powerbank || self == .wirelessPowerbank }
     public var hasPlug: Bool { self == .iecCable || self == .compactUSBPlug }
     public var isConsumable: Bool {
         [.shampoo, .toothpaste, .healthMaterials, .pocketTissues, .toiletPaper, .faceMask, .nappies, .babyWipes,
@@ -118,7 +119,9 @@ public enum ObjectKind: String, Codable, CaseIterable, Sendable {
         case .pills: return "Pill colour"
         case .sunglasses: return "Frame colour"
         case .smartphone: return "Case colour"
-        case .waterBottle, .comb, .towel, .wiredEarphones, .usbCCable, .shaver, .wallet, .other: return "Colour"
+        case .waterBottle, .comb, .towel, .wiredEarphones, .usbCCable, .shaver, .wallet, .wirelessCharger,
+             .smartThermometer, .microfibreCloth, .wirelessPowerbank, .babyChangingMat, .ethernetCable, .other:
+            return "Colour"
         default: return level.isBag || isClothing ? "Colour" : nil
         }
     }
@@ -183,6 +186,13 @@ public enum ObjectKind: String, Codable, CaseIterable, Sendable {
         case .shaver: return ["razor", "electric shaver", "portable shaver", "trimmer"]
         case .smartphone: return ["phone", "mobile", "cell phone", "iphone", "android"]
         case .wallet: return ["purse", "billfold", "cards", "card holder"]
+        case .wirelessPowerbank: return ["magnetic powerbank", "wireless battery", "battery pack", "power bank",
+                                         "portable charger"]
+        case .laptopSleeve: return ["laptop case", "laptop bag", "sleeve", "computer case"]
+        case .shoppingBag: return ["tote", "grocery bag", "foldable bag", "eco bag", "carrier bag"]
+        case .babyChangingMat: return ["changing pad", "nappy mat", "diaper mat", "change mat"]
+        case .ethernetCable: return ["lan cable", "network cable", "rj45", "cat6", "patch cable"]
+        case .usbCHub: return ["hub", "dongle", "multiport", "usb-c adapter", "hdmi adapter", "docking"]
         case .other: return ["souvenir", "misc", "something"]
         default: return []
         }
@@ -282,6 +292,8 @@ public struct KindInfo: Sendable {
             .resealableBag: k("Resealable plastic bag", .bag2, .organisers, 5, 20, 20, 1.5, "#DDF3FF", "drop.fill"),
             .documentFolder: k("Document folder", .bag2, .organisers, 150, 33, 24, 2, "#7FCDBB", "folder.fill"),
             .garbageBag: k("Garbage bag", .bag2, .organisers, 20, 26, 34, 2.4, "#2B2D31", "trash.fill"),
+            .laptopSleeve: k("Laptop sleeve", .bag2, .organisers, 250, 36, 26, 2.5, "#8D99A6", "laptopcomputer"),
+            .shoppingBag: k("Reusable shopping bag", .bag2, .organisers, 40, 14, 10, 3.2, "#7DC4A5", "bag.fill"),
 
             .trousers: k("Trousers", .item, .clothing, 500, 32, 52, 2.6, "#5D7FB8", "figure.walk"),
             .shirt: k("Shirt", .item, .clothing, 200, 26, 32, 3.3, "#A7C7E7", "tshirt.fill"),
@@ -354,6 +366,12 @@ public struct KindInfo: Sendable {
             .shaver: k("Shaver", .item, .toiletries, 130, 5, 9, 3.6, "#3A3D44", "mustache.fill"),
             .smartphone: k("Smartphone", .item, .electronics, 190, 7.2, 14.8, 0.85, "#2C2F36", "iphone"),
             .wallet: k("Wallet", .item, .accessories, 90, 11, 9.5, 1.8, "#7B5134", "creditcard.fill"),
+            .wirelessPowerbank: k("Wireless powerbank", .item, .electronics, 150, 6.6, 10, 1.4, "#F2F2F4",
+                                  "battery.75percent"),
+            .babyChangingMat: k("Baby changing mat", .item, .baby, 200, 26, 18, 3, "#B9E0D2", "rectangle.fill"),
+            .ethernetCable: k("Ethernet cable", .item, .electronics, 60, 12, 9, 2, "#3E7CC9", "network"),
+            .usbCHub: k("USB-C multiport adapter", .item, .electronics, 80, 11.5, 4.6, 1.4, "#8E949C",
+                        "cable.connector"),
 
             .passport: k("Passport", .item, .documents, 40, 9, 12.5, 0.6, "#2F4A8A", "person.text.rectangle"),
             .vaccinationPapers: k("Vaccination papers", .item, .documents, 10, 14.8, 21, 0.3, "#FFE8A3",

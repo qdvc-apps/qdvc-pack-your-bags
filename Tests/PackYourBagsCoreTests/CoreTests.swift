@@ -745,3 +745,37 @@ final class ReplaceAndClusterMoveTests: XCTestCase {
         XCTAssertEqual(t.cluster(cluster)?.location, .inside(suitcase), "Nothing moved")
     }
 }
+
+final class MoreKindsTests: XCTestCase {
+    func testNewColoursAndKinds() {
+        for kind in [ObjectKind.wirelessCharger, .smartThermometer, .microfibreCloth, .ethernetCable] {
+            XCTAssertEqual(kind.colourLabel, "Colour", "\(kind)")
+        }
+        XCTAssertEqual(ObjectKind.laptopSleeve.level, .bag2)
+        XCTAssertEqual(ObjectKind.shoppingBag.level, .bag2)
+        XCTAssertEqual(ObjectKind.babyChangingMat.category, .baby)
+        XCTAssertTrue(ObjectKind.wirelessPowerbank.isSpareLithiumBattery, "Same rules as any powerbank")
+        XCTAssertTrue(ObjectKind.usbCHub.matches("dongle"))
+        XCTAssertTrue(ObjectKind.ethernetCable.matches("RJ45"))
+    }
+
+    func testALaptopGoesInItsSleeve() {
+        var t = Trip()
+        let backpack = t.add(.backpack)
+        let sleeve = t.add(.laptopSleeve, at: .inside(backpack))
+        let laptop = t.add(.laptop, at: .inside(sleeve))
+        XCTAssertEqual(t.object(laptop)?.location, .inside(sleeve))
+        XCTAssertTrue(t.replacementKinds(for: sleeve).contains(.shoppingBag))
+    }
+
+    func testAWirelessPowerbankInACheckedBagIsFlagged() {
+        var t = Trip()
+        let checked = BagAllowance(name: "Checked", kind: .checked, maxWeightGrams: 23000)
+        t.allowances = [checked]
+        let suitcase = t.add(.suitcase)
+        t.match(bag: suitcase, flight: nil, to: checked.id)
+        let powerbank = t.add(.wirelessPowerbank, at: .inside(suitcase))
+        XCTAssertTrue(t.checks().map(\.id).contains("battery-checked-\(powerbank)"),
+                      "Spare lithium batteries belong in the cabin")
+    }
+}
