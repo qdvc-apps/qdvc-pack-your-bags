@@ -52,7 +52,7 @@ typing it or by weighing it on a kitchen scale.
 | Suitcase | 1 | 3.5 kg | **Decided:** size: cabin (55 × 40 × 23 cm, 2.4 kg), medium, large |
 | Travel pram bag (modelled after the Stokke/Babyzen YOYO) | 1 | 0.5 kg | |
 | Sling bag | 1 | 0.3 kg | |
-| Pouch | 2 | 0.05 kg | |
+| Pouch | 2 | 0.05 kg | Colour; plain or striped in a second colour |
 | Resealable plastic bag | 2 | 0.005 kg | The 1 litre liquids bag for cabin baggage |
 | Document folder | 2 | 0.15 kg | Holds documents only |
 | Trousers | item | 0.5 kg | |
@@ -63,7 +63,7 @@ typing it or by weighing it on a kitchen scale.
 | Jacket / coat | item | 0.8 kg / 1.5 kg | Jacket or coat |
 | Laptop | item | 1.4 kg | |
 | Cable: IEC figure 8 | item | 0.15 kg | Plug type [1] |
-| Cable: USB-C | item | 0.04 kg | |
+| Cable: USB-C | item | 0.04 kg | Colour |
 | Small tray | item | 0.1 kg | |
 | Plug adapter | item | 0.08 kg | **Decided:** from plug type, to socket type |
 | Multi-port USB charging block | item | 0.3 kg | (Usually powered through the figure-8 cable) |
@@ -83,7 +83,7 @@ typing it or by weighing it on a kitchen scale.
 | Glasses (spectacles) | item | 0.03 kg | |
 | Water bottle | item | 0.3 kg | |
 | Smart watch | item | 0.04 kg | |
-| Smart watch charging puck cable | item | 0.03 kg | |
+| Wireless charging cable | item | 0.06 kg | |
 | Microfibre cloth | item | 0.01 kg | |
 | Face mask | item | 0.005 kg | |
 | Paperclip for ejecting SIM card | item | 0.001 kg | |
@@ -119,6 +119,10 @@ typing it or by weighing it on a kitchen scale.
 | Pills | item | 0.015 kg | Pill colour; a consumable |
 | Throat lozenges (box) | item | 0.04 kg | A consumable |
 | Foreign currency (cash) | item | 0.03 kg | A document, so it fits the document folder |
+| Smart thermometer (a squircle, in the style of Eve's sensors) | item | 0.04 kg | |
+| Shaver (portable and cordless) | item | 0.13 kg | Colour; pack last |
+| Smartphone | item | 0.19 kg | Case colour; pack last |
+| Wallet | item | 0.09 kg | Colour; pack last |
 
 [1] Plug type, chosen per object: Type I with earthing pin, Type I without earthing pin, Type G,
 Type F. More types can be added later.
@@ -128,8 +132,14 @@ anything not in the catalogue, such as souvenirs.
 
 Colours can be changed for bags, clothes and shoes (including the baby's), water bottles, the
 smart watch's strap, the USB fan's accent, the pram's hood, gifts' wrapping, the nappies' and wipes'
-packaging, the comb, towels, wired earphones, sunglasses' frames, pills and Other items. Shirts (and the
-baby's shirt) can be plain or checkered (gingham in their colour).
+packaging, the comb, towels, wired earphones, sunglasses' frames, pills, USB-C cables, the shaver, the
+smartphone's case, the wallet and Other items. Shirts (and the baby's shirt) can be plain or checkered
+(gingham in their colour), and pouches plain or striped (their colour and a second one).
+
+Anything can be **replaced with another kind** (bags with bags of the same level, items with items),
+keeping what's inside it, its place, cluster, owner and tick: for example, the large suitcase for the
+weekender bag. A **cluster** can be moved, with everything in it, to another bag, a traveller, or Not
+packed yet.
 
 The weekender is a soft-structured duffel (leather base, handles with a wrap, D-rings and a shoulder
 strap); the pram bag is a padded protective bag with a pram on the front; the IEC cable has a slim
@@ -208,6 +218,11 @@ palette button in the 3D view.
 
 Switch views with the toolbar or the View menu: Flatlay ⌘1, Packed ⌘2, Weigh-in ⌘3, Checklist ⌘4.
 The View menu also has Show Everything (⌘0), Zoom In (⌘=), Zoom Out (⌘−) and Look Straight Down.
+The 3D view pans with a two-finger scroll (or a mouse wheel) and zooms with a pinch or ⌘-scroll;
+dragging moves things only. Right-clicking something in 3D shows the same menu as in the outline, with
+"Show in Sidebar" in place of "Show in 3D". Double-clicking a Level 1 bag in the outline, in the
+flatlay, zooms to its mat. **Packed colours** (in the 3D view's toolbar) show everything in grey, and
+what's ticked off as packed in green. The search box sits at the top of the outline.
 
 ## 6. Weighing workflow
 

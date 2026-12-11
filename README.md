@@ -23,14 +23,19 @@ Part of the [QDVC](https://github.com/qdvc-apps) suite.
 - **Animated:** between views, things fly out of their bags and back in; suitcases lie down and open,
   or close and stand up.
 - **Selection in step:** click something in 3D and the outline unfolds to it; select it in the outline
-  and a pin bobs over it in 3D.
+  and a pin bobs over it in 3D. Right-click something in 3D for the same menu as in the outline, with
+  "Show in Sidebar"; double-click a bag in the outline to zoom the flatlay to its mat.
+- **Look around** with a two-finger scroll (or a mouse wheel); pinch or ⌘-scroll to zoom.
+- **Packed colours:** one click shows everything in grey, except what's ticked off, in green.
 - **Switch views** from the toolbar or the View menu: Flatlay ⌘1, Packed ⌘2, Weigh-in ⌘3, Checklist ⌘4.
 - **Add Items** picker (⇧⌘A): search (it knows "diaper", "stroller", "wifi"…), category chips, and a
   little 3D picture of every kind.
 - **Table colours:** Linen, Sage, Blush, Sky, Slate or Oak, dark automatically in Dark Mode.
-- **73 kinds of thing,** from passports and plug adapters to sneakers, sunscreen, nappies and a baby's
-  puffer jacket, built in 3D in code. Many can be recoloured; shirts can be checkered; towels come in
-  three sizes; wired earphones have a 3.5 mm or USB-C plug.
+- **77 kinds of thing,** from passports and plug adapters to sneakers, sunscreen, nappies and a baby's
+  puffer jacket, built in 3D in code. Many can be recoloured; shirts can be checkered and pouches
+  striped; towels come in three sizes; wired earphones have a 3.5 mm or USB-C plug.
+- **Replace With:** swap anything for another kind (the large suitcase for the weekender) and keep
+  what's inside it. Clusters can be moved, with everything in them, to another bag.
 - **Packing by dragging:** drag things onto a bag, a group or the "Take out" zone, in 3D or in the outline.
 - **Weigh-in board:** a gauge per bag against its allowance, scale readings with history, what went in
   or out since the last weigh-in, and suggestions such as "Move MacBook Pro (1.6 kg) to Day backpack".
@@ -38,7 +43,7 @@ Part of the [QDVC](https://github.com/qdvc-apps) suite.
   powerbanks in checked bags, powerbanks over 100 Wh, liquids over 100 ml or outside the resealable bag
   in the cabin, bags over their weight or size limits, and allowances shared by too many bags.
 - **Checklist:** things to pack last ("Before you leave"), progress per bag, and which bags have an AirTag.
-- **"Where's my…?"** search, which opens the bags around what you're looking for.
+- **"Where's my…?"** search, at the top of the outline, which opens the bags around what you're looking for.
 - **Travellers** who own things and wear or carry them, flights with their own allowances, and pounds
   or kilograms.
 - **New Trip From This** and **Return Trip** (reversed flights, consumables left out), clothing

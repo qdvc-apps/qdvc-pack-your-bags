@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.0
+
+- Right-click something in the 3D view for the same menu as in the outline, with "Show in Sidebar"
+  (which scrolls to it and flashes its row) instead of "Show in 3D".
+- Replace With: swap an object for another kind (bags for bags of the same level, items for items),
+  keeping what's inside it, its place, cluster, owner and tick.
+- Clusters can be moved, with everything in them, to another bag, a traveller or Not packed yet: from
+  their menu, the inspector, or by dragging them in the outline.
+- The view pans with a two-finger scroll (or a mouse wheel) instead of dragging; ⌘-scroll zooms.
+- Packed colours, in the 3D view's toolbar: everything grey, except what's ticked off, in green.
+- Double-clicking a Level 1 bag in the outline zooms the flatlay to its mat.
+- New: smart thermometer, shaver, smartphone and wallet. The smart watch charging puck cable is now a
+  wireless charging cable (a round charging pad with a USB-C cable); existing trips keep theirs.
+- USB-C cables can be recoloured; pouches can be striped in a second colour.
+- The search box is at the top of the outline, and the "ticked off" footer has a background, so the
+  rows no longer show through it.
+
 ## 0.4.3
 
 - Faster frames while things move: each model's parts are merged into one mesh per colour, so it's

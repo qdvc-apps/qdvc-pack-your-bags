@@ -24,7 +24,9 @@ struct TripWindow: View {
                 .inspectorColumnWidth(min: 270, ideal: 310, max: 440)
         }
         .focusedSceneValue(\.tripUI, ui)
-        .searchable(text: $ui.searchText, placement: .toolbar, prompt: "Where's my…?")
+        // At the top of the sidebar, placed by SwiftUI rather than as a header above the list
+        // (a fixed header above a sidebar's list is what made another QDVC app's sidebar glitch).
+        .searchable(text: $ui.searchText.guarded(), placement: .sidebar, prompt: "Where's my…?")
         .onSubmit(of: .search) {
             if let first = document.trip.search(ui.searchText).first {
                 ui.reveal(first.objectID, in: document.trip)

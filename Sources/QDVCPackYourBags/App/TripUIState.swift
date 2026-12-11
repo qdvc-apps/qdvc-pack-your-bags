@@ -65,8 +65,18 @@ final class TripUIState {
     /// Bumped with `flyTarget` to centre the 3D view on an object.
     var flyRequest = 0
     var flyTarget: UUID?
+    /// With `flyRequest`: a region to fill the view with instead (a bag's mat), if it's shown.
+    var flyRegion: String?
+    /// The 3D view in grey, with what's ticked off as packed in green.
+    var packedColours = false
+    /// Bumped with `sidebarTarget` to ask the sidebar to scroll to a row and flash it.
+    var sidebarRevealRequest = 0
+    var sidebarTarget: UUID?
+    /// A sidebar row flashing for a moment, to show where it is.
+    var flashing: UUID?
 
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
+    @ObservationIgnored private var flashTask: Task<Void, Never>?
 
     var focus: UUID? { focusPath.last }
 
@@ -87,7 +97,31 @@ final class TripUIState {
             focusPath = trip.ancestors(of: id).reversed().map(\.id)
         }
         flyTarget = id
+        flyRegion = nil
         flyRequest += 1
+    }
+
+    /// Frames a Level 1 bag's mat in the flatlay (or the bag itself, where it has no mat).
+    func zoomToMat(of bagID: UUID) {
+        selection = bagID
+        flyTarget = bagID
+        flyRegion = "bag-\(bagID)"
+        flyRequest += 1
+    }
+
+    /// Selects an object or cluster, unfolds the sidebar around it, scrolls to it and flashes it.
+    func revealInSidebar(_ id: UUID, in trip: Trip) {
+        if !searchText.isEmpty { searchText = "" }
+        selection = id
+        unfold(around: id, in: trip)
+        sidebarTarget = id
+        sidebarRevealRequest += 1
+        flashing = id
+        flashTask?.cancel()
+        flashTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(1.4))
+            if !Task.isCancelled { self?.flashing = nil }
+        }
     }
 
     /// Unfolds the sidebar rows around an object or cluster, so it can be seen there.

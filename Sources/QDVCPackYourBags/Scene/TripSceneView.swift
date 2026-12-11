@@ -1,9 +1,12 @@
+import AppKit
 import PackYourBagsCore
 import RealityKit
 import SwiftUI
 
 /// The RealityKit view. Clicks and drags are delivered through entity-targeted SwiftUI gestures;
 /// every object, the table and the mats can receive them (InputTargetComponent + collision).
+/// A two-finger scroll (or a mouse wheel) pans, ⌘-scroll and pinching zoom, and right-clicking a
+/// thing (found under the pointer as it moves) shows its menu.
 struct TripSceneView: View {
     let trip: Trip
     let layout: SceneLayout
@@ -13,6 +16,8 @@ struct TripSceneView: View {
     let fitRequest: Int
     let flyRequest: Int
     let flyTarget: UUID?
+    let flyRegion: String?
+    let packedColours: Bool
     let viewKey: String
     /// The layout most likely to be shown next, worked out only when needed, so its labels can be
     /// built ahead of the switch.
@@ -20,8 +25,12 @@ struct TripSceneView: View {
     var onTap: (UUID?) -> Void
     var onDrop: (UUID, DropDestination?) -> Void
     var onZoom: (Double) -> Void
+    /// The right-click menu for the object or cluster under the pointer.
+    var itemMenu: (UUID) -> AnyView
 
     @State private var controller = SceneController()
+    /// The object or cluster under the pointer, for the right-click menu.
+    @State private var hovered: UUID?
     @State private var zoomAtGestureStart: Double?
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(TableTheme.storageKey) private var theme: TableTheme = TableTheme.standard
@@ -35,6 +44,7 @@ struct TripSceneView: View {
         GeometryReader { geo in
             let input = SceneInput(trip: trip, layout: layout, selection: selection, angled: angled, zoom: zoom,
                                    fitRequest: fitRequest, flyRequest: flyRequest, flyTarget: flyTarget,
+                                   flyRegion: flyRegion, packedColours: packedColours,
                                    viewKey: viewKey, viewSize: geo.size, palette: palette)
             RealityView { content in
                 controller.setUpIfNeeded()
@@ -52,8 +62,34 @@ struct TripSceneView: View {
             .gesture(dragGesture)
             .simultaneousGesture(tapGesture)
             .simultaneousGesture(magnifyGesture)
+            .onContinuousHover(coordinateSpace: .local) { phase in
+                switch phase {
+                case .active(let point):
+                    let id = controller.selectableID(at: point, viewSize: geo.size)
+                    if id != hovered { hovered = id }
+                case .ended:
+                    if hovered != nil { hovered = nil }
+                }
+            }
+            .contextMenu {
+                if let hovered { itemMenu(hovered) }
+            }
+            .background(ScrollCatcher { event in scrolled(event) })
         }
         .background(Hex.color(palette.floor))
+    }
+
+    /// A two-finger scroll or mouse wheel pans; with ⌘ it zooms.
+    private func scrolled(_ event: NSEvent) {
+        if event.modifierFlags.contains(.command) {
+            let rate = event.hasPreciseScrollingDeltas ? 0.01 : 0.1
+            let factor = exp(Double(event.scrollingDeltaY) * rate)
+            onZoom(min(6, max(0.3, zoom * factor)))
+        } else {
+            // A mouse wheel reports lines rather than points.
+            let scale: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 12
+            controller.scrollPan(dx: event.scrollingDeltaX * scale, dy: event.scrollingDeltaY * scale)
+        }
     }
 
     private var tapGesture: some Gesture {
@@ -92,6 +128,57 @@ struct TripSceneView: View {
     }
 }
 
+/// Hands on the scroll-wheel events (two-finger scrolls included) that happen over the area of
+/// the view it backs. A local event monitor, so the views on top don't have to pass them on.
+struct ScrollCatcher: NSViewRepresentable {
+    var onScroll: (NSEvent) -> Void
+
+    func makeNSView(context: Context) -> CatcherView {
+        let view = CatcherView()
+        view.onScroll = onScroll
+        return view
+    }
+
+    func updateNSView(_ view: CatcherView, context: Context) {
+        view.onScroll = onScroll
+    }
+
+    static func dismantleNSView(_ view: CatcherView, coordinator: Void) {
+        view.stop()
+    }
+
+    final class CatcherView: NSView {
+        var onScroll: ((NSEvent) -> Void)?
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                let handled = MainActor.assumeIsolated { self?.handle(event) ?? false }
+                return handled ? nil : event
+            }
+        }
+
+        /// Takes a scroll that happens over this view, in its window.
+        private func handle(_ event: NSEvent) -> Bool {
+            guard let window, event.window === window, !isHiddenOrHasHiddenAncestor,
+                  bounds.contains(convert(event.locationInWindow, from: nil)), let onScroll else { return false }
+            onScroll(event)
+            return true
+        }
+
+        func stop() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
+
+        /// Clicks go to the views above.
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}
+
 /// The Flatlay and Packed pages: the 3D view with its overlays.
 struct SceneScreen: View {
     @Binding var trip: Trip
@@ -103,9 +190,11 @@ struct SceneScreen: View {
             TripSceneView(
                 trip: trip, layout: layout, selection: ui.selection, angled: ui.angled, zoom: ui.zoom,
                 fitRequest: ui.fitRequest, flyRequest: ui.flyRequest, flyTarget: ui.flyTarget,
+                flyRegion: ui.flyRegion, packedColours: ui.packedColours,
                 viewKey: "\(ui.mode.rawValue)-\(ui.focus?.uuidString ?? "all")-\(ui.grouping.rawValue)",
                 upcoming: { upcomingLayout },
-                onTap: handleTap, onDrop: handleDrop, onZoom: { ui.zoom = $0 })
+                onTap: handleTap, onDrop: handleDrop, onZoom: { ui.zoom = $0 },
+                itemMenu: { id in AnyView(SceneItemMenu(id: id, trip: $trip, ui: ui)) })
             if trip.objects.isEmpty {
                 EmptyTripView(trip: $trip, ui: ui)
             }
@@ -149,10 +238,10 @@ struct SceneScreen: View {
 
     private var hint: String {
         if ui.mode == .flatlay {
-            return "Drag things onto a bag or a cluster to pack them · drag the table to look around · pinch to zoom"
+            return "Drag things onto a bag or a cluster to pack them · scroll with two fingers to look around · pinch to zoom"
         }
         if ui.focus == nil {
-            return "Click a bag to open it · drag things onto a bag to pack them · drag the table to look around"
+            return "Click a bag to open it · drag things onto a bag to pack them · scroll with two fingers to look around"
         }
         return "Click a pouch or folder to open it · drag things out to “Take out” to unpack them"
     }
@@ -242,6 +331,12 @@ struct SceneControls: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .help("Table colour (dark automatically in Dark Mode)")
+            Button { ui.packedColours.toggle() } label: {
+                Image(systemName: ui.packedColours ? "checkmark.circle.fill" : "checkmark.circle")
+                    .foregroundStyle(ui.packedColours ? Theme.ok : Color.primary)
+            }
+            .help(ui.packedColours ? "Show things in their own colours"
+                  : "Show what's ticked off: packed things in green, everything else in grey")
             if ui.mode == .flatlay {
                 Divider().frame(height: 16)
                 Picker("Group", selection: $ui.grouping) {
@@ -257,6 +352,21 @@ struct SceneControls: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// The right-click menu for something in the 3D view: an object's, or a named cluster's.
+struct SceneItemMenu: View {
+    let id: UUID
+    @Binding var trip: Trip
+    let ui: TripUIState
+
+    var body: some View {
+        if trip.isCluster(id) {
+            ClusterContextMenu(id: id, trip: $trip, ui: ui, origin: .scene)
+        } else {
+            ObjectContextMenu(id: id, trip: $trip, ui: ui, origin: .scene)
+        }
     }
 }
 

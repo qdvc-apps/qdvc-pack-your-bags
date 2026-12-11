@@ -8,9 +8,10 @@ struct OutlineNode: Identifiable, Hashable {
 }
 
 /// The trip as an outline: bags with their contents (and named clusters), what each traveller
-/// wears, and what isn't packed yet. Rows can be dragged onto bags, clusters and section headers.
-/// Selecting something anywhere (here or in the 3D view) unfolds the rows around it and scrolls
-/// it into view.
+/// wears, and what isn't packed yet. Rows (things and clusters) can be dragged onto bags, clusters
+/// and section headers. Selecting something anywhere (here or in the 3D view) unfolds the rows
+/// around it and scrolls it into view. Right-clicking a row shows its menu; double-clicking a
+/// Level 1 bag in the flatlay zooms the 3D view to its mat.
 struct SidebarView: View {
     @Binding var trip: Trip
     @Bindable var ui: TripUIState
@@ -59,6 +60,18 @@ struct SidebarView: View {
                 }
             }
             .listStyle(.sidebar)
+            .contextMenu(forSelectionType: UUID.self) { ids in
+                if let id = ids.first {
+                    if trip.isCluster(id) {
+                        ClusterContextMenu(id: id, trip: $trip, ui: ui)
+                    } else {
+                        ObjectContextMenu(id: id, trip: $trip, ui: ui)
+                    }
+                }
+            } primaryAction: { ids in
+                guard let id = ids.first, let o = trip.object(id), o.level == .bag1, ui.mode == .flatlay else { return }
+                ui.zoomToMat(of: id)
+            }
             .onDeleteCommand {
                 if let id = ui.selection { trip.remove(id) }
             }
@@ -70,6 +83,12 @@ struct SidebarView: View {
                 guard trip.object(id) != nil, ui.mode == .packed,
                       LayoutEngine.packed(trip, focus: ui.focus).placement(for: id) == nil else { return }
                 ui.reveal(id, in: trip)
+            }
+            .onChange(of: ui.sidebarRevealRequest) { _, _ in
+                guard let id = ui.sidebarTarget else { return }
+                DispatchQueue.main.async {
+                    withAnimation { proxy.scrollTo(id, anchor: .center) }
+                }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -140,38 +159,63 @@ struct OutlineRow: View {
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
+            .background(FlashHighlight(isOn: ui.flashing == c.id))
             .tag(c.id)
             .id(c.id)
+            .draggable(clusterDragPrefix + c.id.uuidString)
             .dropDestination(for: String.self) { items, _ in
                 dropObjects(items, at: c.location, cluster: c.id, trip: $trip, ui: ui)
             }
-            .contextMenu {
-                Button("Remove Cluster (Keep Its Things)") {
-                    if ui.selection == c.id { ui.selection = nil }
-                    trip.removeCluster(c.id)
-                }
-            }
-            .help("A cluster: a named group of things, shown together in the 3D views")
+            .help("A cluster: a named group of things, shown together in the 3D views. Drag it to move it with everything in it.")
         } else if let o = trip.object(node.id) {
             let id = o.id
             ObjectRow(object: o, trip: trip) {
                 if let i = trip.index(of: id) { trip.objects[i].isPacked.toggle() }
             }
+            .background(FlashHighlight(isOn: ui.flashing == id))
             .tag(id)
             .id(id)
             .draggable(id.uuidString)
             .modifier(BagDropTarget(id: id, isBag: o.isBag, trip: $trip, ui: ui))
-            .contextMenu { ObjectContextMenu(id: id, trip: $trip, ui: ui) }
         }
     }
 }
 
-/// Moves dragged rows (UUID strings) to a place (and a cluster there), reporting why if it isn't allowed.
+/// What a dragged cluster row carries: this, then the cluster's ID.
+let clusterDragPrefix = "cluster:"
+
+/// A row's flash when "Show in Sidebar" finds it.
+struct FlashHighlight: View {
+    let isOn: Bool
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 5)
+            .fill(Color.accentColor.opacity(isOn ? 0.35 : 0))
+            .padding(.horizontal, -4)
+            .padding(.vertical, -2)
+            .animation(.easeOut(duration: 0.5), value: isOn)
+            .allowsHitTesting(false)
+    }
+}
+
+/// Moves dragged rows (things' UUID strings, or clusters') to a place (and a cluster there),
+/// reporting why if it isn't allowed. A cluster moves with everything in it.
 @MainActor
 func dropObjects(_ items: [String], at target: Location, cluster: UUID? = nil, trip: Binding<Trip>,
                  ui: TripUIState) -> Bool {
     var moved = false
     for item in items {
+        if item.hasPrefix(clusterDragPrefix) {
+            guard let clusterID = UUID(uuidString: String(item.dropFirst(clusterDragPrefix.count))),
+                  clusterID != cluster else { continue }
+            do {
+                try trip.wrappedValue.moveCluster(clusterID, to: target)
+                moved = true
+            } catch {
+                ui.show(error.localizedDescription)
+            }
+            continue
+        }
         guard let id = UUID(uuidString: item) else { continue }
         do {
             try trip.wrappedValue.move(id, to: target, cluster: cluster)
@@ -264,19 +308,30 @@ struct ObjectRow: View {
     }
 }
 
+/// Where a menu was opened: the sidebar offers "Show in 3D", the 3D view "Show in Sidebar".
+enum MenuOrigin {
+    case sidebar, scene
+}
+
 struct ObjectContextMenu: View {
     let id: UUID
     @Binding var trip: Trip
     let ui: TripUIState
+    var origin: MenuOrigin = .sidebar
 
     var body: some View {
         if let o = trip.object(id) {
             if o.isBag {
                 Button("Open in Packed View") { ui.open(id, in: trip) }
             }
-            Button("Show in 3D") {
-                if ui.mode == .weighIn || ui.mode == .checklist { ui.mode = .packed }
-                ui.reveal(id, in: trip)
+            switch origin {
+            case .sidebar:
+                Button("Show in 3D") {
+                    if ui.mode == .weighIn || ui.mode == .checklist { ui.mode = .packed }
+                    ui.reveal(id, in: trip)
+                }
+            case .scene:
+                Button("Show in Sidebar") { ui.revealInSidebar(id, in: trip) }
             }
             Menu("Move To") {
                 ForEach(trip.destinations(for: id), id: \.self) { place in
@@ -303,6 +358,7 @@ struct ObjectContextMenu: View {
             if o.isBag {
                 Button("New Cluster Inside…") { ui.newCluster(with: id, in: trip, inside: true) }
             }
+            ReplaceMenu(id: id, trip: $trip, ui: ui)
             Button(o.isPacked ? "Untick" : "Tick Off as Packed") {
                 if let i = trip.index(of: id) { trip.objects[i].isPacked.toggle() }
             }
@@ -312,6 +368,78 @@ struct ObjectContextMenu: View {
             }
             Button("Delete", role: .destructive) {
                 trip.remove(id)
+            }
+        }
+    }
+}
+
+/// "Replace With": the kinds this object could become, keeping what's inside it and where it is.
+/// Bags list bags of their level; items list other items, by category.
+struct ReplaceMenu: View {
+    let id: UUID
+    @Binding var trip: Trip
+    let ui: TripUIState
+
+    var body: some View {
+        let kinds = trip.replacementKinds(for: id)
+        if let o = trip.object(id), !kinds.isEmpty {
+            Menu("Replace With") {
+                if o.isBag {
+                    ForEach(kinds, id: \.self) { kind in
+                        Button(kind.displayName) { replace(with: kind) }
+                    }
+                } else {
+                    ForEach(ObjectCategory.allCases.filter { cat in kinds.contains { $0.category == cat } }, id: \.self) { cat in
+                        Menu(cat.displayName) {
+                            ForEach(kinds.filter { $0.category == cat }, id: \.self) { kind in
+                                Button(kind.displayName) { replace(with: kind) }
+                            }
+                        }
+                    }
+                }
+            }
+            .help("Swap this for another kind of thing; what's inside it stays")
+        }
+    }
+
+    private func replace(with kind: ObjectKind) {
+        do {
+            try trip.replace(id, with: kind)
+        } catch {
+            ui.show(error.localizedDescription)
+        }
+    }
+}
+
+/// A named cluster's menu: move it (with everything in it) or remove it.
+struct ClusterContextMenu: View {
+    let id: UUID
+    @Binding var trip: Trip
+    let ui: TripUIState
+    var origin: MenuOrigin = .sidebar
+
+    var body: some View {
+        if let c = trip.cluster(id) {
+            if origin == .scene {
+                Button("Show in Sidebar") { ui.revealInSidebar(id, in: trip) }
+            }
+            let places = trip.destinations(forCluster: id)
+            Menu("Move To") {
+                ForEach(places, id: \.self) { place in
+                    Button(trip.locationName(place)) {
+                        do {
+                            try trip.moveCluster(id, to: place)
+                        } catch {
+                            ui.show(error.localizedDescription)
+                        }
+                    }
+                }
+            }
+            .disabled(places.isEmpty)
+            Divider()
+            Button("Remove Cluster (Keep Its Things)") {
+                if ui.selection == c.id { ui.selection = nil }
+                trip.removeCluster(c.id)
             }
         }
     }
@@ -345,5 +473,8 @@ struct SidebarFooter: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
+        // Opaque, so the rows scrolling under it don't show through its text.
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
     }
 }

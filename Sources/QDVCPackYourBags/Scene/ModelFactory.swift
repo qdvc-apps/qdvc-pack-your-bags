@@ -385,7 +385,19 @@ enum ModelFactory {
 
         // MARK: Level 2 bags (flat)
         case .pouch:
-            b.box(w, h, dp, at: 0, h / 2, 0, c, r: min(h / 2, 3))
+            let corner = min(h / 2, 3)
+            b.box(w, h, dp, at: 0, h / 2, 0, c, r: corner)
+            if let stripe = o.options.stripeColourHex {
+                // Bands of the second colour round the body (over the top, front, bottom and
+                // back), between the rounded ends, which stay in the main colour.
+                let band = w / 9
+                let ring = roundedRectOutline(width: dp + 0.08, height: h + 0.08, radius: corner + 0.04)
+                    .map { $0 + SIMD2<Float>(0, h / 2) }
+                for k in [1, 3, 5, 7] as [Float] {
+                    b.extrude(ring, thickness: band, bevel: 0.02, plane: .zy, at: [-w / 2 + band * (k + 0.5), 0, 0],
+                              stripe, smooth: 0, rough: 0.6)
+                }
+            }
             b.box(w * 0.85, 0.4, 0.6, at: 0, h, -dp * 0.28, "#8A8F98")
             b.box(1.2, 0.6, 2.4, at: w * 0.36, h + 0.1, -dp * 0.2, "#8A8F98", r: 0.3)
         case .resealableBag:
@@ -881,10 +893,91 @@ enum ModelFactory {
             b.box(2.2, 0.4, band, at: 0, 0.2, 2.25 + band / 2, c, r: 0.15)
             b.box(2.2, 0.4, band, at: 0, 0.2, -2.25 - band / 2, c, r: 0.15)
             b.cylinder(0.5, radius: 0.35, at: 2.2, 0.7, -0.6, metal, axis: .x, metal: true)
-        case .watchCharger:
-            b.cylinder(0.4, radius: w / 2 - 0.3, at: 0, 0.2, 0, c)
-            b.cylinder(0.45, radius: w / 2 - 1, at: 0, 0.22, 0, Hex.shade(c, 0.85))
-            b.cylinder(h, radius: 1.4, at: 0, h / 2 + 0.1, 0, c, rough: 0.3)
+        case .wirelessCharger:
+            // A round magnetic charging pad with its cable coiled beside it, ending in a USB-C plug.
+            let wire: Float = 0.2
+            let puckX: Float = -3.4
+            b.cylinder(0.8, radius: 3.0, at: puckX, 0.4, 0, c, rough: 0.35)
+            b.cylinder(0.06, radius: 2.6, at: puckX, 0.82, 0, Hex.shade(c, 0.95), rough: 0.6)
+            let ring = (0..<40).map { i -> SIMD3<Float> in
+                let a = Float(i) / 40 * 2 * .pi
+                return [puckX + 2.15 * cos(a), 0.86, 2.15 * sin(a)]
+            }
+            b.tube(ring, radius: 0.045, "#D5D9DF", closed: true)
+            b.box(1.0, 0.5, 0.7, at: puckX + 3.2, 0.3, 0, c, r: 0.2)
+            let loops = coil(centre: [2.0, 0, 0.3], radius: 2.0, wire: wire, loops: 2)
+            // Start the coil at its point nearest the pad, so the cable doesn't cross it.
+            let first = loops.indices.min { loops[$0].x < loops[$1].x } ?? 0
+            let path = Array(loops[first...])
+            b.tube([[puckX + 3.7, wire, 0], [puckX + 4.6, wire, 0.2], path[0]], radius: wire, c)
+            b.tube(path, radius: wire, c, smooth: false)
+            if let end = path.last {
+                b.tube([end, [4.5, wire, 2.4]], radius: wire, c)
+            }
+            b.box(1.6, 0.6, 1.0, at: 5.2, 0.3, 2.4, Hex.shade(c, 0.9), r: 0.25)
+            b.box(0.9, 0.3, 0.75, at: 6.3, 0.3, 2.4, metal, r: 0.12, metal: true)
+
+        case .smartThermometer:
+            // A soft squircle with an e-paper display showing the temperature.
+            b.extrude(squircle(halfWidth: w / 2, halfDepth: dp / 2), thickness: h, bevel: 0.55, plane: .xz, c,
+                      smooth: 0, rough: 0.35)
+            b.extrude(squircle(halfWidth: w / 2 - 0.75, halfDepth: dp / 2 - 1.0), thickness: 0.06, bevel: 0.02,
+                      plane: .xz, at: [0, h - 0.03, -0.25], "#D9DCD4", smooth: 0, rough: 0.9)
+            let ink = "#2B2F36"
+            sevenSegment(b, 2, at: -0.95, z: -0.3, y: h + 0.04, size: 1.25, ink)
+            sevenSegment(b, 1, at: -0.05, z: -0.3, y: h + 0.04, size: 1.25, ink)
+            b.cylinder(0.04, radius: 0.18, at: 0.6, h + 0.04, -0.8, ink)
+            b.cylinder(0.05, radius: 0.09, at: 0.6, h + 0.05, -0.8, "#D9DCD4")
+            b.cylinder(0.04, radius: 0.12, at: 0, h + 0.02, dp / 2 - 0.55, Hex.shade(c, 0.8), rough: 0.3)
+        case .shaver:
+            // A pocket shaver lying on its side: the body, a metal collar, and the two rotary
+            // heads facing the far end (-z), with a button on top and a USB-C port at the back.
+            let headLength: Float = 2.4
+            let bodyLength = dp - headLength
+            b.box(w, h, bodyLength, at: 0, h / 2, dp / 2 - bodyLength / 2, c, r: min(1.5, h / 2), rough: 0.45)
+            b.box(w * 0.96, h * 0.94, headLength, at: 0, h / 2, -dp / 2 + headLength / 2, metal, r: min(1.3, h / 2),
+                  rough: 0.25, metal: true)
+            for x in [-w * 0.23, w * 0.23] {
+                b.cylinder(0.35, radius: w * 0.2, at: x, h / 2, -dp / 2 - 0.1, "#9AA0A8", axis: .z, rough: 0.3,
+                           metal: true)
+                b.cylinder(0.4, radius: w * 0.09, at: x, h / 2, -dp / 2 - 0.15, "#5B6169", axis: .z, rough: 0.4)
+            }
+            b.cylinder(0.1, radius: 0.45, at: 0, h + 0.02, 0.6, Hex.shade(c, 1.35), rough: 0.3)
+            b.box(w * 0.7, 0.04, 0.12, at: 0, h + 0.005, -dp / 2 + headLength + 0.25, Hex.shade(c, 1.25))
+            b.box(0.9, 0.3, 0.08, at: 0, h / 2, dp / 2 + 0.01, "#15171B", r: 0.1)
+        case .smartphone:
+            // Face up: the case, the glass screen with a wallpaper and the camera cut-out, and
+            // the buttons on its sides.
+            b.box(w, h, dp, at: 0, h / 2, 0, c, r: 0.9, rough: 0.5)
+            b.box(w - 0.45, 0.05, dp - 0.45, at: 0, h, 0, "#0D0F13", r: 0.75, rough: 0.08)
+            b.box(w - 0.75, 0.05, dp - 0.75, at: 0, h + 0.01, 0, "#33466E", r: 0.6, rough: 0.12)
+            b.box(w - 0.75, 0.05, (dp - 0.75) * 0.45, at: 0, h + 0.015, (dp - 0.75) * 0.27, "#6D7FB0", r: 0.6,
+                  rough: 0.12)
+            b.box(1.9, 0.05, 0.55, at: 0, h + 0.03, -dp / 2 + 0.95, "#050608", r: 0.27, rough: 0.1)
+            b.box(1.6, 0.05, 0.12, at: 0, h + 0.03, dp / 2 - 0.55, "#C9CDD6", r: 0.06, rough: 0.2)
+            b.box(0.12, h * 0.45, 1.6, at: -w / 2 - 0.03, h / 2, -dp * 0.2, Hex.shade(c, 0.85), r: 0.05)
+            b.box(0.12, h * 0.45, 1.0, at: -w / 2 - 0.03, h / 2, -dp * 0.06, Hex.shade(c, 0.85), r: 0.05)
+            b.box(0.12, h * 0.45, 2.2, at: w / 2 + 0.03, h / 2, -dp * 0.12, Hex.shade(c, 0.85), r: 0.05)
+        case .wallet:
+            // A folded leather wallet, its stitching round the edge and a card peeking out.
+            b.box(8.0, 0.1, 5.4, at: 0.8, h * 0.55, -dp / 2 + 2.3, "#4F86C6", r: 0.05, rough: 0.3)
+            b.box(w, h, dp, at: 0, h / 2, 0, c, r: 0.7, rough: 0.8)
+            b.box(w * 0.98, 0.04, 0.05, at: 0, h * 0.5, dp / 2 + 0.01, Hex.shade(c, 0.7))
+            let thread = Hex.shade(c, 1.45)
+            let inset: Float = 0.55
+            var stitchX = -w / 2 + inset + 0.3
+            while stitchX < w / 2 - inset - 0.3 {
+                for edge in [-dp / 2 + inset, dp / 2 - inset] {
+                    b.box(0.45, 0.03, 0.09, at: stitchX, h + 0.005, edge, thread, rough: 0.9)
+                }
+                stitchX += 0.8
+            }
+            var stitchZ = -dp / 2 + inset + 0.3
+            while stitchZ < dp / 2 - inset - 0.3 {
+                b.box(0.09, 0.03, 0.45, at: w / 2 - inset, h + 0.005, stitchZ, thread, rough: 0.9)
+                stitchZ += 0.8
+            }
+            b.box(0.5, h * 0.9, dp * 0.9, at: -w / 2 + 0.2, h / 2, 0, Hex.shade(c, 0.85), r: 0.25, rough: 0.8)
         case .microfibreCloth:
             b.box(w, h, dp, at: 0, h / 2, 0, c, r: 0.1)
             b.box(w, 0.05, 0.25, at: 0, h, 0, Hex.shade(c, 0.85))
@@ -1252,6 +1345,53 @@ enum ModelFactory {
     /// A symmetric outline from its right half (x ≥ 0), drawn from the top centre round to the bottom centre.
     static func mirrored(_ half: [SIMD2<Float>]) -> [SIMD2<Float>] {
         half + half.reversed().map { SIMD2<Float>(-$0.x, $0.y) }
+    }
+
+    /// A rounded rectangle centred on the origin, with each corner a quarter circle.
+    static func roundedRectOutline(width: Float, height: Float, radius: Float, segments: Int = 6) -> [SIMD2<Float>] {
+        let r = min(radius, width / 2, height / 2)
+        let cx = width / 2 - r, cy = height / 2 - r
+        var out: [SIMD2<Float>] = []
+        let corners: [(SIMD2<Float>, Float)] = [(SIMD2<Float>(cx, cy), 0), (SIMD2<Float>(-cx, cy), Float.pi / 2),
+                                                (SIMD2<Float>(-cx, -cy), Float.pi), (SIMD2<Float>(cx, -cy), Float.pi * 1.5)]
+        for (corner, start) in corners {
+            for i in 0...segments {
+                let a = start + Float(i) / Float(segments) * .pi / 2
+                out.append(corner + SIMD2<Float>(cos(a), sin(a)) * r)
+            }
+        }
+        return out
+    }
+
+    /// A squircle (superellipse) centred on the origin.
+    static func squircle(halfWidth a: Float, halfDepth b: Float, exponent n: Float = 4, points: Int = 64)
+        -> [SIMD2<Float>] {
+        (0..<points).map { i in
+            let t = Float(i) / Float(points) * 2 * .pi
+            let c = cos(t), s = sin(t)
+            let x = a * (c < 0 ? -1 : 1) * pow(abs(c), 2 / n)
+            let y = b * (s < 0 ? -1 : 1) * pow(abs(s), 2 / n)
+            return SIMD2<Float>(x, y)
+        }
+    }
+
+    /// A seven-segment digit lying on the table at height `y`, centred at (x, z), `size` cm tall.
+    static func sevenSegment(_ b: Builder, _ digit: Int, at x: Float, z: Float, y: Float, size: Float, _ colour: String) {
+        // Segments a (top) b c d e f g (middle), lit for each digit.
+        let lit: [[Bool]] = [
+            [true, true, true, true, true, true, false], [false, true, true, false, false, false, false],
+            [true, true, false, true, true, false, true], [true, true, true, true, false, false, true],
+            [false, true, true, false, false, true, true], [true, false, true, true, false, true, true],
+            [true, false, true, true, true, true, true], [true, true, true, false, false, false, false],
+            [true, true, true, true, true, true, true], [true, true, true, true, false, true, true],
+        ]
+        let on = lit[max(0, min(9, digit))]
+        let wd = size * 0.55, hd = size, t = size * 0.13
+        let across: [(Int, Float)] = [(0, -hd / 2), (6, 0), (3, hd / 2)]
+        for (i, dz) in across where on[i] { b.box(wd, 0.03, t, at: x, y, z + dz, colour) }
+        let down: [(Int, Float, Float)] = [(5, -wd / 2, -hd / 4), (1, wd / 2, -hd / 4), (4, -wd / 2, hd / 4),
+                                           (2, wd / 2, hd / 4)]
+        for (i, dx, dz) in down where on[i] { b.box(t, 0.03, hd / 2, at: x + dx, y, z + dz, colour) }
     }
 
     /// A five-pointed star outline.

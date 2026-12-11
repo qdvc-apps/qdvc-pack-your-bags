@@ -109,6 +109,8 @@ public struct ObjectOptions: Codable, Equatable, Hashable, Sendable {
     public var towelSize: TowelSize?
     /// Shirts.
     public var pattern: ClothPattern?
+    /// Pouches: the second colour of their stripes ("#RRGGBB"); nil means plain.
+    public var stripeColourHex: String?
     /// Level 1 bags: checked or cabin, when no allowance says (nil: the kind's usual way).
     public var luggageClass: LuggageClass?
 
@@ -233,6 +235,9 @@ extension PackObject: Codable {
         kind = try c.decode(ObjectKind.self, forKey: .kind)
         options = try c.decodeIfPresent(ObjectOptions.self, forKey: .options) ?? kind.defaultOptions()
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? PackObject.defaultName(kind, options)
+        // The wireless charging cable took the place of the smart watch charging puck cable (same
+        // stored kind): its old default name becomes the new one.
+        if kind == .wirelessCharger && name == "Smart watch charging puck cable" { name = kind.displayName }
         quantity = max(1, try c.decodeIfPresent(Int.self, forKey: .quantity) ?? 1)
         location = try c.decodeIfPresent(Location.self, forKey: .location) ?? .unpacked
         weightGrams = try c.decodeIfPresent(Int.self, forKey: .weightGrams)

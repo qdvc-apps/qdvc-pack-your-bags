@@ -16,6 +16,10 @@ struct SceneInput: Equatable {
     var fitRequest: Int
     var flyRequest: Int
     var flyTarget: UUID?
+    /// A region (a bag's mat) to frame rather than `flyTarget`, when the layout has it.
+    var flyRegion: String?
+    /// Everything in grey, except what's ticked off as packed, in green.
+    var packedColours: Bool
     /// Mode, focus and grouping: a change means a different view, so the camera starts afresh.
     var viewKey: String
     var viewSize: CGSize
@@ -35,6 +39,22 @@ extension TableTheme.Palette {
     var subPlatform: String { Hex.shade(platform, isDark ? 1.2 : 0.95) }
     /// The pin over the selection.
     var pin: String { isDark ? "#F06C9B" : "#E8508A" }
+}
+
+/// How an object is coloured: as it is, or (with the packed colours on) grey, or green when
+/// it's ticked off as packed.
+enum ObjectTint: Equatable {
+    case natural, grey, green
+}
+
+/// The tint an object's entity is shown in.
+struct TintComponent: Component {
+    var tint: ObjectTint
+}
+
+/// A model part's own materials, kept while it's shown grey or green.
+struct OriginalMaterialsComponent: Component {
+    var materials: [any RealityKit.Material]
 }
 
 /// Owns the RealityKit entities. Entities are kept per object and animated when the layout
@@ -77,6 +97,10 @@ final class SceneController {
     private var last: SceneInput?
     private var pan = SIMD2<Float>(0, 0)
     private var flyZoom: Float = 1
+    /// The camera's distance from what it looks at, as last framed (for scroll panning).
+    private var cameraDistance: Float = 2
+    /// The camera's vertical field of view.
+    private static let verticalFOV: Float = 30 * .pi / 180
     private var isSetUp = false
     private var floor: ModelEntity?
     private var palette = TableTheme.standard.palette(dark: false)
@@ -90,7 +114,6 @@ final class SceneController {
 
     private enum DragState {
         case object(id: UUID, entity: Entity, offset: SIMD3<Float>, baseY: Float)
-        case pan(grab: SIMD3<Float>)
     }
 
     private var drag: DragState?
@@ -126,6 +149,10 @@ final class SceneController {
     }
 
     func setUpIfNeeded() {
+        if !isSetUp {
+            TintComponent.registerComponent()
+            OriginalMaterialsComponent.registerComponent()
+        }
         guard !isSetUp else { return }
         isSetUp = true
 
@@ -148,7 +175,7 @@ final class SceneController {
         fill.look(at: [0, 0, 0], from: [1.6, 2.0, -1.2], relativeTo: nil)
         root.addChild(fill)
 
-        camera.camera.fieldOfViewInDegrees = 30
+        camera.camera.fieldOfViewInDegrees = Self.verticalFOV * 180 / .pi
         camera.camera.near = 0.02
         camera.camera.far = 120
         camera.look(at: [0, 0, 0], from: [0, 1.6, 1.4], relativeTo: nil)
@@ -178,6 +205,11 @@ final class SceneController {
         if previous == nil || previous?.layout != input.layout || previous?.trip != input.trip {
             syncObjects(input, previous: previous)
         }
+        if previous?.trip != input.trip || previous?.packedColours != input.packedColours {
+            for (id, e) in objectEntities {
+                if let o = input.trip.object(id) { applyTint(tint(for: o), to: e) }
+            }
+        }
         if previous?.layout.regions != input.layout.regions || paletteChanged {
             syncRegions(input.layout)
         }
@@ -188,11 +220,20 @@ final class SceneController {
             flyZoom = 1
         }
         if previous?.zoom != input.zoom { flyZoom = 1 }
-        if let id = input.flyTarget, previous?.flyRequest != input.flyRequest, let p = input.layout.placement(for: id) {
-            let c = centre(of: input.layout)
-            pan = [Float(p.x) - c.x, Float(p.z) - c.y]
-            let span = Float(max(input.layout.maxX - input.layout.minX, input.layout.maxZ - input.layout.minZ))
-            flyZoom = max(1, min(3, span / 0.9))
+        if previous?.flyRequest != input.flyRequest {
+            let l = input.layout
+            let c = centre(of: l)
+            if let regionID = input.flyRegion, let r = l.regions.first(where: { $0.id == regionID }) {
+                // Fill the view with the region (a bag's mat).
+                pan = [Float(r.minX + r.width / 2) - c.x, Float(r.minZ + r.depth / 2) - c.y]
+                let across = Float((l.maxX - l.minX) / max(r.width, 0.05))
+                let deep = Float((l.maxZ - l.minZ) / max(r.depth, 0.05))
+                flyZoom = max(1, min(6, min(across, deep) * 0.9))
+            } else if let id = input.flyTarget, let p = l.placement(for: id) {
+                pan = [Float(p.x) - c.x, Float(p.z) - c.y]
+                let span = Float(max(l.maxX - l.minX, l.maxZ - l.minZ))
+                flyZoom = max(1, min(3, span / 0.9))
+            }
         }
 
         let reframe = previous == nil || !sameView || boundsKey(previous!.layout) != boundsKey(input.layout)
@@ -414,6 +455,7 @@ final class SceneController {
     private func show(_ e: Entity, for o: PackObject, pose: RestPose) {
         objectEntities[o.id] = e
         mouths[o.id] = Self.mouth(of: o, pose: pose)
+        applyTint(tint(for: o), to: e)
     }
 
     /// A parked model for an object in a pose, or a new one.
@@ -992,8 +1034,8 @@ final class SceneController {
         let c = centre(of: l)
         let halfW = Float(l.maxX - l.minX) / 2 + 0.06
         let halfD = Float(l.maxZ - l.minZ) / 2 + 0.06
-        let pitch: Float = input.angled ? 0.93 : 1.43
-        let vfov: Float = 30 * .pi / 180
+        let pitch = Self.pitch(angled: input.angled)
+        let vfov = Self.verticalFOV
         let width = Float(max(input.viewSize.width, 100))
         let height = Float(max(input.viewSize.height, 100))
         let tanV: Float = tan(vfov / 2)
@@ -1004,6 +1046,7 @@ final class SceneController {
         let fit: Float = max(distW, distD, 0.35) * 1.05
         let zoom: Float = max(0.2, Float(input.zoom) * flyZoom)
         let dist: Float = fit / zoom
+        cameraDistance = dist
         let target = SIMD3<Float>(c.x + pan.x, tallest * 0.25, c.y + pan.y)
         let eye: SIMD3<Float> = target + SIMD3<Float>(0, sin(pitch), cos(pitch)) * dist
         let probe = Entity()
@@ -1025,7 +1068,95 @@ final class SceneController {
         }
     }
 
+    /// The camera's angle above the table: three-quarter view, or (almost) straight down.
+    private static func pitch(angled: Bool) -> Float { angled ? 0.93 : 1.43 }
+
+    /// Pans for a two-finger scroll or a mouse wheel, in points as AppKit reports them (positive:
+    /// the content moves right or down), so the table follows the fingers.
+    func scrollPan(dx: CGFloat, dy: CGFloat) {
+        guard let last, drag == nil else { return }
+        let height = Float(max(last.viewSize.height, 100))
+        let perPoint = 2 * cameraDistance * tan(Self.verticalFOV / 2) / height
+        let along = Float(dx) * perPoint
+        let deep = Float(dy) * perPoint / sin(Self.pitch(angled: last.angled))
+        pan -= SIMD2<Float>(along, deep)
+        frameCamera(last, duration: 0)
+    }
+
+    // MARK: Packed colours
+
+    private func tint(for o: PackObject) -> ObjectTint {
+        guard last?.packedColours == true else { return .natural }
+        return o.isPacked ? .green : .grey
+    }
+
+    /// Shows an object's entity (and everything in it) in a tint, keeping each part's own
+    /// materials so they can come back.
+    private func applyTint(_ tint: ObjectTint, to e: Entity) {
+        guard (e.components[TintComponent.self]?.tint ?? .natural) != tint else { return }
+        e.components.set(TintComponent(tint: tint))
+        Self.visit(e) { node in
+            guard let part = node as? ModelEntity, var model = part.model else { return }
+            let original = part.components[OriginalMaterialsComponent.self]?.materials ?? model.materials
+            if part.components[OriginalMaterialsComponent.self] == nil {
+                part.components.set(OriginalMaterialsComponent(materials: original))
+            }
+            model.materials = tint == .natural ? original : original.map { Self.recolour($0, tint) }
+            part.model = model
+        }
+    }
+
+    private static func visit(_ e: Entity, _ body: (Entity) -> Void) {
+        body(e)
+        for child in e.children { visit(child, body) }
+    }
+
+    /// A material in grey (by its lightness), or in a green of the same lightness.
+    private static func recolour(_ m: any RealityKit.Material, _ tint: ObjectTint) -> any RealityKit.Material {
+        func shift(_ colour: NSColor) -> NSColor {
+            let c = colour.usingColorSpace(.sRGB) ?? colour
+            let light = 0.3 * c.redComponent + 0.59 * c.greenComponent + 0.11 * c.blueComponent
+            switch tint {
+            case .natural:
+                return colour
+            case .grey:
+                let v = 0.3 + 0.6 * light
+                return NSColor(srgbRed: v, green: v, blue: v, alpha: c.alphaComponent)
+            case .green:
+                return NSColor(hue: 0.37, saturation: 0.6, brightness: 0.4 + 0.5 * light, alpha: c.alphaComponent)
+            }
+        }
+        if var simple = m as? SimpleMaterial {
+            simple.color = SimpleMaterial.BaseColor(tint: shift(simple.color.tint))
+            return simple
+        }
+        if var pbr = m as? PhysicallyBasedMaterial {
+            pbr.baseColor = PhysicallyBasedMaterial.BaseColor(tint: shift(pbr.baseColor.tint))
+            return pbr
+        }
+        return m
+    }
+
     // MARK: Picking and dragging
+
+    /// What's under a point of the view (in points, from the top left): an object, or the bag or
+    /// named cluster whose platform it is. Casts a ray from the camera through the point.
+    func selectableID(at point: CGPoint, viewSize: CGSize) -> UUID? {
+        guard let scene = root.scene, viewSize.width > 0, viewSize.height > 0 else { return nil }
+        let tanV = tan(Self.verticalFOV / 2)
+        let aspect = Float(viewSize.width / viewSize.height)
+        let nx = Float(point.x / viewSize.width) * 2 - 1
+        let ny = 1 - Float(point.y / viewSize.height) * 2
+        let ahead = simd_normalize(SIMD3<Float>(nx * tanV * aspect, ny * tanV, -1))
+        let origin = camera.position(relativeTo: nil)
+        let direction = camera.orientation(relativeTo: nil).act(ahead)
+        let hits = scene.raycast(origin: origin, direction: direction, length: 100, query: .all, mask: .all,
+                                 relativeTo: nil)
+        for hit in hits.sorted(by: { $0.distance < $1.distance }) {
+            if let id = selectableID(for: hit.entity) { return id }
+        }
+        return nil
+    }
 
     func objectID(for entity: Entity) -> UUID? {
         var current: Entity? = entity
@@ -1047,14 +1178,12 @@ final class SceneController {
     func dragChanged(entity: Entity, start: SIMD3<Float>?, now: SIMD3<Float>?) {
         guard let now else { return }
         if drag == nil {
-            guard let start else { return }
+            // Only things can be dragged; the view pans with a two-finger scroll.
+            guard let start, let id = objectID(for: entity), objectEntities[id] != nil else { return }
             finishAllTweens()
-            if let id = objectID(for: entity), let e = objectEntities[id] {
-                drag = .object(id: id, entity: e, offset: [e.position.x - start.x, 0, e.position.z - start.z],
-                               baseY: e.position.y)
-            } else {
-                drag = .pan(grab: start)
-            }
+            guard let e = objectEntities[id] else { return }
+            drag = .object(id: id, entity: e, offset: [e.position.x - start.x, 0, e.position.z - start.z],
+                           baseY: e.position.y)
         }
         switch drag {
         case .object(let id, let e, let offset, let baseY):
@@ -1063,10 +1192,6 @@ final class SceneController {
                 showDropTarget(LayoutEngine.dropDestination(in: last.layout, trip: last.trip, x: Double(now.x),
                                                             z: Double(now.z), dragging: id), layout: last.layout)
             }
-        case .pan(let grab):
-            let delta = grab - now
-            pan += [delta.x, delta.z]
-            if let last { frameCamera(last, duration: 0) }
         case nil:
             break
         }

@@ -202,6 +202,49 @@ extension Trip {
         return out.filter { canPlace(objectID, at: $0).isAllowed }
     }
 
+    /// Every place a cluster could go with everything in it: the places all its things are
+    /// allowed, other than where it is.
+    public func destinations(forCluster clusterID: UUID) -> [Location] {
+        guard let c = cluster(clusterID) else { return [] }
+        let things = members(ofCluster: clusterID)
+        var out: [Location] = [.unpacked]
+        out += travellers.map { Location.worn($0.id) }
+        out += objects.filter(\.isBag).map { Location.inside($0.id) }
+        return out.filter { place in
+            place != c.location && things.allSatisfy { canPlace($0.id, at: place).isAllowed }
+        }
+    }
+
+    /// Whether an object could become another kind where it is, keeping what's inside it: a
+    /// document folder only holds documents.
+    public func canReplace(_ objectID: UUID, with kind: ObjectKind) -> PlacementCheck {
+        guard let o = object(objectID) else { return .notAllowed("That object is no longer in the trip.") }
+        guard kind.level == o.level else {
+            return .notAllowed("\(o.displayName) can only be replaced with another \(levelName(o.level)).")
+        }
+        if case .inside(let cid) = o.location, object(cid)?.kind == .documentFolder, !kind.isDocument {
+            return .notAllowed("The document folder holds documents only.")
+        }
+        if kind == .documentFolder, children(of: objectID).contains(where: { !$0.kind.isDocument }) {
+            return .notAllowed("A document folder holds documents only, and \(o.displayName) has other things in it.")
+        }
+        return .allowed
+    }
+
+    /// The kinds an object could be replaced with: bags of the same level, or other items.
+    public func replacementKinds(for objectID: UUID) -> [ObjectKind] {
+        guard let o = object(objectID) else { return [] }
+        return ObjectKind.allCases.filter { $0 != o.kind && canReplace(objectID, with: $0).isAllowed }
+    }
+
+    private func levelName(_ level: ObjectLevel) -> String {
+        switch level {
+        case .bag1: return "Level 1 bag"
+        case .bag2: return "Level 2 bag"
+        case .item: return "item"
+        }
+    }
+
     public func locationName(_ location: Location) -> String {
         switch location {
         case .unpacked: return "Not packed yet"
@@ -290,6 +333,46 @@ extension Trip {
         } else if let i = index(of: objectID), objects[i].clusterID != nil {
             objects[i].clusterID = nil
         }
+    }
+
+    /// Moves a cluster, with everything in it, to another place.
+    public mutating func moveCluster(_ clusterID: UUID, to target: Location) throws {
+        guard let ci = clusters.firstIndex(where: { $0.id == clusterID }), clusters[ci].location != target else { return }
+        let ids = members(ofCluster: clusterID).map(\.id)
+        for id in ids {
+            if case .notAllowed(let reason) = canPlace(id, at: target) { throw PackError(reason) }
+        }
+        clusters[ci].location = target
+        for id in ids { try move(id, to: target, cluster: clusterID) }
+    }
+
+    /// Replaces an object with another kind of thing, in the same place: a bag keeps what's
+    /// inside it, and anything keeps its place, cluster, owner, tick, notes and allowances. A name
+    /// that was the old kind's default becomes the new kind's; options start afresh, keeping a
+    /// chosen colour where the new kind has one, and a bag's checked-or-cabin choice. A typed or
+    /// weighed weight, and a Level 1 bag's scale readings, were the old thing's, so they go.
+    public mutating func replace(_ objectID: UUID, with kind: ObjectKind) throws {
+        guard let i = index(of: objectID), objects[i].kind != kind else { return }
+        if case .notAllowed(let reason) = canReplace(objectID, with: kind) { throw PackError(reason) }
+        let old = objects[i]
+        var options = kind.defaultOptions()
+        if kind.colourLabel != nil, let colour = old.options.colourHex, colour != old.kind.colourHex {
+            options.colourHex = colour
+        }
+        if kind.level == .bag1 { options.luggageClass = old.options.luggageClass }
+        var o = old
+        o.kind = kind
+        o.options = options
+        let trimmed = old.name.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty || trimmed == PackObject.defaultName(old.kind, old.options) {
+            o.name = PackObject.defaultName(kind, options)
+        }
+        if old.packLast == old.kind.packLastByDefault { o.packLast = kind.packLastByDefault }
+        o.weightGrams = nil
+        o.weightWasWeighed = false
+        if kind.level != .item { o.quantity = 1 }
+        objects[i] = o
+        weighIns.removeAll { $0.bagID == objectID }
     }
 
     /// Copies an object (not its contents) next to the original. Returns the copy's ID.

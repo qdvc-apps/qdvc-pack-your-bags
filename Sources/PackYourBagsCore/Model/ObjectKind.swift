@@ -73,8 +73,11 @@ public enum ObjectKind: String, Codable, CaseIterable, Sendable {
     case shampoo, toothpaste, toothbrush, comb, pocketTissues, toiletPaper, faceMask
     case bodyLotion, sunscreen, towel
     case pills, throatLozenges
-    case airTag, healthMaterials, penAndPaper, glasses, waterBottle, smartWatch, watchCharger, microfibreCloth
+    case airTag, healthMaterials, penAndPaper, glasses, waterBottle, smartWatch, microfibreCloth
+    /// Stored as "watchCharger": it took the place of the smart watch charging puck cable.
+    case wirelessCharger = "watchCharger"
     case simEjectPaperclip
+    case smartThermometer, shaver, smartphone, wallet
     case passport, vaccinationPapers, hotelBooking, otherDocument, foreignCurrency
     case other
 
@@ -100,6 +103,8 @@ public enum ObjectKind: String, Codable, CaseIterable, Sendable {
     }
     /// Shirts can be plain or checkered.
     public var supportsPattern: Bool { self == .shirt || self == .babyShirt }
+    /// Pouches can be striped, in their colour and a second one.
+    public var supportsStripes: Bool { self == .pouch }
 
     /// Whether the person can choose this object's colour, and what the colour is called.
     public var colourLabel: String? {
@@ -112,7 +117,8 @@ public enum ObjectKind: String, Codable, CaseIterable, Sendable {
         case .babyWipes: return "Packaging colour"
         case .pills: return "Pill colour"
         case .sunglasses: return "Frame colour"
-        case .waterBottle, .comb, .towel, .wiredEarphones, .other: return "Colour"
+        case .smartphone: return "Case colour"
+        case .waterBottle, .comb, .towel, .wiredEarphones, .usbCCable, .shaver, .wallet, .other: return "Colour"
         default: return level.isBag || isClothing ? "Colour" : nil
         }
     }
@@ -172,6 +178,11 @@ public enum ObjectKind: String, Codable, CaseIterable, Sendable {
         case .glasses: return ["spectacles"]
         case .smartWatch: return ["apple watch", "watch"]
         case .simEjectPaperclip: return ["sim tool", "pin"]
+        case .wirelessCharger: return ["wireless charger", "charging pad", "phone charger", "charger"]
+        case .smartThermometer: return ["thermometer", "temperature", "humidity", "sensor", "smart home"]
+        case .shaver: return ["razor", "electric shaver", "portable shaver", "trimmer"]
+        case .smartphone: return ["phone", "mobile", "cell phone", "iphone", "android"]
+        case .wallet: return ["purse", "billfold", "cards", "card holder"]
         case .other: return ["souvenir", "misc", "something"]
         default: return []
         }
@@ -186,8 +197,8 @@ public enum ObjectKind: String, Codable, CaseIterable, Sendable {
     }
     /// Things used until departure: a "pack last" list.
     public var packLastByDefault: Bool {
-        [.toothbrush, .toothpaste, .comb, .glasses, .smartWatch, .watchCharger, .compactUSBPlug, .usbCCable,
-         .wirelessEarphones].contains(self)
+        [.toothbrush, .toothpaste, .comb, .glasses, .smartWatch, .wirelessCharger, .compactUSBPlug, .usbCCable,
+         .wirelessEarphones, .smartphone, .wallet, .shaver].contains(self)
     }
 
     public func defaultWeightGrams(_ options: ObjectOptions) -> Int {
@@ -333,11 +344,16 @@ public struct KindInfo: Sendable {
             .glasses: k("Glasses", .item, .accessories, 30, 14, 6, 2.5, "#2B2230", "eyeglasses"),
             .waterBottle: k("Water bottle", .item, .accessories, 300, 7, 24, 7, "#8FD3C8", "waterbottle.fill"),
             .smartWatch: k("Smart watch", .item, .electronics, 40, 4, 22, 1.2, "#9CCBF2", "applewatch"),
-            .watchCharger: k("Smart watch charging puck cable", .item, .electronics, 30, 6, 6, 1, "#FFFFFF",
-                             "applewatch.radiowaves.left.and.right"),
+            .wirelessCharger: k("Wireless charging cable", .item, .electronics, 60, 13, 7, 1, "#FFFFFF",
+                                "bolt.circle.fill"),
             .microfibreCloth: k("Microfibre cloth", .item, .accessories, 10, 15, 15, 0.3, "#FFB5C2", "square.fill"),
             .simEjectPaperclip: k("Paperclip for ejecting SIM card", .item, .accessories, 1, 1, 4, 0.2, "#B0B7BF",
                                   "paperclip"),
+            .smartThermometer: k("Smart thermometer", .item, .electronics, 40, 5.4, 5.4, 1.6, "#EEF0F3",
+                                 "thermometer.medium"),
+            .shaver: k("Shaver", .item, .toiletries, 130, 5, 9, 3.6, "#3A3D44", "mustache.fill"),
+            .smartphone: k("Smartphone", .item, .electronics, 190, 7.2, 14.8, 0.85, "#2C2F36", "iphone"),
+            .wallet: k("Wallet", .item, .accessories, 90, 11, 9.5, 1.8, "#7B5134", "creditcard.fill"),
 
             .passport: k("Passport", .item, .documents, 40, 9, 12.5, 0.6, "#2F4A8A", "person.text.rectangle"),
             .vaccinationPapers: k("Vaccination papers", .item, .documents, 10, 14.8, 21, 0.3, "#FFE8A3",

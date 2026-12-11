@@ -209,6 +209,12 @@ struct OptionsSection: View {
                         ForEach(ClothPattern.allCases, id: \.self) { p in Text(p.displayName).tag(p) }
                     }
                 }
+                if kind.supportsStripes {
+                    Toggle("Stripes", isOn: stripesBinding)
+                    if object.options.stripeColourHex != nil {
+                        ColorPicker("Stripe colour", selection: stripeColourBinding, supportsOpacity: false)
+                    }
+                }
                 if kind == .powerbank {
                     OptionalIntField(title: "Capacity", value: $object.options.capacityMilliampHours, suffix: "mAh")
                     if let wh = object.options.wattHours {
@@ -233,6 +239,21 @@ struct OptionsSection: View {
                 }
             }
         }
+    }
+
+    /// Stripes on: white ones to start with, in the pouch's colour and white.
+    private var stripesBinding: Binding<Bool> {
+        Binding(get: { object.options.stripeColourHex != nil }, set: { on in
+            guard on != (object.options.stripeColourHex != nil) else { return }
+            object.options.stripeColourHex = on ? "#FFFFFF" : nil
+        })
+    }
+
+    private var stripeColourBinding: Binding<Color> {
+        Binding(get: { Hex.color(object.options.stripeColourHex ?? "#FFFFFF") }, set: { new in
+            let hex = Hex.string(from: new)
+            if hex != object.options.stripeColourHex { object.options.stripeColourHex = hex }
+        })
     }
 
     private var colourBinding: Binding<Color> {
@@ -388,6 +409,12 @@ struct ClusterInspector: View {
                         }
                     }
                     CommitTextField(title: "Name", text: nameBinding, prompt: "Cluster")
+                    Picker("Where", selection: placeBinding) {
+                        ForEach([c.location] + trip.destinations(forCluster: c.id), id: \.self) { place in
+                            Text(trip.locationName(place)).tag(place)
+                        }
+                    }
+                    .help("Move the cluster, with everything in it")
                 }
                 Section("In this cluster") {
                     if members.isEmpty {
@@ -423,6 +450,18 @@ struct ClusterInspector: View {
 
     private var nameBinding: Binding<String> {
         Binding(get: { trip.cluster(clusterID)?.name ?? "" }, set: { trip.renameCluster(clusterID, to: $0) })
+    }
+
+    /// Where the cluster is; choosing another place moves it with everything in it.
+    private var placeBinding: Binding<Location> {
+        Binding(get: { trip.cluster(clusterID)?.location ?? .unpacked }, set: { place in
+            guard place != trip.cluster(clusterID)?.location else { return }
+            do {
+                try trip.moveCluster(clusterID, to: place)
+            } catch {
+                ui.show(error.localizedDescription)
+            }
+        })
     }
 }
 

@@ -120,6 +120,25 @@ selection gets a plate underneath and a pin (a lathed teardrop) bobbing above it
 entity, framed from the layout's bounds, the view's aspect ratio and the pitch (about 53° angled, 82°
 straight down), plus the user's zoom and pan.
 
+**Input.** Clicks and drags on things come through entity-targeted SwiftUI gestures. Dragging only
+moves things: the view pans with a two-finger scroll or a mouse wheel (`ScrollCatcher`, a background
+`NSView` with a local event monitor for `.scrollWheel` events over its area, so the RealityView above
+doesn't have to pass them on; `SceneController.scrollPan` turns points into metres at the camera's
+distance), and ⌘-scroll zooms like pinching. For the right-click menu, `onContinuousHover` asks
+`SceneController.selectableID(at:viewSize:)` what's under the pointer, which casts a ray from the
+camera through the point (`Scene.raycast`, against the objects' collision boxes and the platforms);
+the result is kept in `TripSceneView.hovered`, and `.contextMenu` shows `SceneItemMenu` for it (the
+outline's menus with "Show in Sidebar" instead of "Show in 3D"). `flyRegion` with `flyRequest` frames
+a region instead of an object: double-clicking a Level 1 bag in the outline, in the flatlay, fills the
+view with its mat (`bag-<uuid>`), or centres on the bag where the grouping has no mats.
+
+**Packed colours** (`SceneInput.packedColours`) recolour each object's entity: grey by lightness, or
+green when it's ticked off. `applyTint` swaps the materials of every `ModelEntity` in the object's
+entity, keeping the originals in an `OriginalMaterialsComponent` on each part and the current tint in
+a `TintComponent` on the object's entity (components rather than dictionaries keyed by entity, so a
+reused memory address can never pick up another model's materials). `show` applies it whenever an
+entity becomes the one shown, so parked models and the suitcase swapped in after closing get it too.
+
 ### 1.4 The models
 
 `ModelFactory` builds every model in code, in centimetres, resting on y = 0, in its resting pose:
@@ -158,7 +177,7 @@ must live under a pivot.
 Input uses SwiftUI's entity-targeted gestures (`targetedToAnyEntity()`), so every object and the floor have an `InputTargetComponent` and collision shapes. A drag on an object
 moves it across the table (`unproject(_:from:to:ontoPlane:)` with the plane y = 0), highlights the drop
 target, and on release asks the core where it landed (`LayoutEngine.dropTarget`). A drag on the floor
-pans. A pinch zooms.
+does nothing (the view pans with a two-finger scroll; see "Input" in section 1.3). A pinch zooms.
 
 This file and `ModelFactory.swift` don't import SwiftUI, because SwiftUI's `Material` would clash with
 RealityKit's.
@@ -171,7 +190,20 @@ moving something elsewhere leaves its cluster without extra bookkeeping (`move` 
 Removing a bag moves its clusters, with its things, to Not packed yet. The outline (`SidebarView`)
 shows clusters as rows with their members; it's built from `DisclosureGroup`s whose folding is kept in
 `TripUIState.collapsed`, so selecting something elsewhere can unfold the rows around it
-(`unfold(around:)`) and scroll to it.
+(`unfold(around:)`) and scroll to it. A cluster moves with everything in it (`Trip.moveCluster`, to
+the places in `destinations(forCluster:)`, where every member is allowed): from its menu, the
+inspector's "Where", or by dragging its row (which carries `cluster:<uuid>`; `dropObjects` handles it).
+
+The outline's menus are one list-level `contextMenu(forSelectionType:)` (`ObjectContextMenu` or
+`ClusterContextMenu`), whose `primaryAction` (double-click or Return) zooms the flatlay to a Level 1
+bag's mat. "Replace With" (`ReplaceMenu`) lists `Trip.replacementKinds(for:)`: bags of the same level
+or other items, allowed where the object is (a document folder holds documents only); `Trip.replace`
+keeps the ID, so the contents stay inside. "Show in Sidebar" (from the 3D view) calls
+`TripUIState.revealInSidebar`, which clears the search, selects and unfolds, and asks the outline to
+scroll to the row (`sidebarRevealRequest`) and flash it (`flashing`, about 1.4 s). The search field
+is `.searchable(placement: .sidebar)`, at the top of the outline, placed by SwiftUI rather than as a
+header above the list (see the sidebar glitch in section 4). The footer ("X of Y ticked off") has an
+opaque bar background, so rows scrolling under it don't show through.
 
 ### 1.6 Table colours and the item picker
 
@@ -213,6 +245,11 @@ The app was written without a Mac or a compiler. If something is off in 3D, chec
 7. **Selection in the outline**: List selection with tags inside `DisclosureGroup`s should highlight
    the row; if selecting in 3D doesn't scroll the outline, check the rows' `.id(_:)` and
    `ScrollViewReader` in `SidebarView`.
+8. **Right-clicking in 3D**: if no menu appears over things, the hover hit test is missing them: check
+   the ray in `SceneController.selectableID(at:viewSize:)` (it assumes a 30° vertical field of view,
+   the camera's). If the menu is for the wrong thing, the hovered ID is stale.
+9. **Scroll to pan**: if the table moves against the fingers, flip the signs in `scrollPan`; if the
+   outline or the inspector pans the 3D view, the monitor's area check in `ScrollCatcher` is wrong.
 
 ## 2. App icon
 

@@ -654,3 +654,94 @@ final class LayoutTests: XCTestCase {
         XCTAssertEqual(try firstRow(LayoutEngine.packed(t, focus: nil)).first, bags[0])
     }
 }
+
+final class ReplaceAndClusterMoveTests: XCTestCase {
+    func testNewKindsAndTheWirelessCharger() throws {
+        for kind in [ObjectKind.smartThermometer, .shaver, .smartphone, .wallet, .wirelessCharger] {
+            XCTAssertEqual(kind.level, .item, "\(kind)")
+        }
+        XCTAssertEqual(ObjectKind.wirelessCharger.rawValue, "watchCharger", "Trip files keep the stored value")
+        XCTAssertEqual(ObjectKind.wirelessCharger.displayName, "Wireless charging cable")
+        XCTAssertTrue(ObjectKind.smartphone.matches("phone"))
+        XCTAssertEqual(ObjectKind.usbCCable.colourLabel, "Colour")
+        XCTAssertTrue(ObjectKind.pouch.supportsStripes)
+        XCTAssertFalse(ObjectKind.shirt.supportsStripes)
+        // An old trip file's puck cable comes back with the new name; a name of one's own stays.
+        let id = UUID()
+        let old = #"{"id":"\#(id.uuidString)","kind":"watchCharger","name":"Smart watch charging puck cable"}"#
+        let decoded = try JSONDecoder().decode(PackObject.self, from: Data(old.utf8))
+        XCTAssertEqual(decoded.kind, .wirelessCharger)
+        XCTAssertEqual(decoded.displayName, "Wireless charging cable")
+        let named = #"{"id":"\#(id.uuidString)","kind":"watchCharger","name":"Bedside charger"}"#
+        XCTAssertEqual(try JSONDecoder().decode(PackObject.self, from: Data(named.utf8)).name, "Bedside charger")
+    }
+
+    func testReplacingABagKeepsWhatsInsideAndWhereItIs() throws {
+        var t = Trip()
+        let suitcase = t.add(.suitcase)
+        let shirt = t.add(.shirt, at: .inside(suitcase))
+        let pouch = t.add(.pouch, at: .inside(suitcase))
+        let i = try XCTUnwrap(t.index(of: suitcase))
+        t.objects[i].isPacked = true
+        t.objects[i].weightGrams = 4000
+        t.objects[i].options.colourHex = "#123456"
+        XCTAssertTrue(t.replacementKinds(for: suitcase).contains(.weekender))
+        XCTAssertFalse(t.replacementKinds(for: suitcase).contains(.pouch), "Only other Level 1 bags")
+        XCTAssertFalse(t.replacementKinds(for: suitcase).contains(.suitcase))
+        try t.replace(suitcase, with: .weekender)
+        let bag = try XCTUnwrap(t.object(suitcase))
+        XCTAssertEqual(bag.kind, .weekender)
+        XCTAssertEqual(bag.displayName, "Weekender bag", "A default name follows the kind")
+        XCTAssertTrue(bag.isPacked)
+        XCTAssertNil(bag.weightGrams, "The old bag's weight goes")
+        XCTAssertEqual(bag.options.colourHex, "#123456", "A chosen colour stays")
+        XCTAssertNil(bag.options.suitcaseSize)
+        XCTAssertEqual(t.object(shirt)?.location, .inside(suitcase))
+        XCTAssertEqual(t.object(pouch)?.location, .inside(suitcase))
+        // A name of one's own stays.
+        t.objects[i].name = "Big blue"
+        try t.replace(suitcase, with: .backpack)
+        XCTAssertEqual(t.object(suitcase)?.displayName, "Big blue")
+    }
+
+    func testDocumentFoldersStillHoldOnlyDocuments() {
+        var t = Trip()
+        let backpack = t.add(.backpack)
+        let pouch = t.add(.pouch, at: .inside(backpack))
+        t.add(.toothbrush, at: .inside(pouch))
+        XCTAssertFalse(t.replacementKinds(for: pouch).contains(.documentFolder))
+        XCTAssertThrowsError(try t.replace(pouch, with: .documentFolder))
+        let folder = t.add(.documentFolder, at: .inside(backpack))
+        let passport = t.add(.passport, at: .inside(folder))
+        XCTAssertTrue(t.replacementKinds(for: passport).contains(.hotelBooking))
+        XCTAssertFalse(t.replacementKinds(for: passport).contains(.shirt), "Not a document, so not in the folder")
+    }
+
+    func testMovingAClusterTakesItsThingsAlong() throws {
+        var t = Trip()
+        let suitcase = t.add(.suitcase)
+        let backpack = t.add(.backpack)
+        let shirt = t.add(.shirt, at: .inside(suitcase))
+        let socks = t.add(.socks, at: .inside(suitcase))
+        let other = t.add(.trousers, at: .inside(suitcase))
+        let night = t.addCluster(named: "Night things", at: .inside(suitcase), containing: [shirt, socks])
+        let places = t.destinations(forCluster: night)
+        XCTAssertTrue(places.contains(.inside(backpack)))
+        XCTAssertFalse(places.contains(.inside(suitcase)), "Not where it already is")
+        try t.moveCluster(night, to: .inside(backpack))
+        XCTAssertEqual(t.cluster(night)?.location, .inside(backpack))
+        XCTAssertEqual(Set(t.members(ofCluster: night).map(\.id)), [shirt, socks])
+        XCTAssertEqual(t.object(shirt)?.location, .inside(backpack))
+        XCTAssertEqual(t.object(other)?.location, .inside(suitcase), "Things outside the cluster stay")
+    }
+
+    func testAClusterCantGoInsideOneOfItsOwnBags() {
+        var t = Trip()
+        let suitcase = t.add(.suitcase)
+        let pouch = t.add(.pouch, at: .inside(suitcase))
+        let cluster = t.addCluster(named: "Toiletries", at: .inside(suitcase), containing: [pouch])
+        XCTAssertFalse(t.destinations(forCluster: cluster).contains(.inside(pouch)))
+        XCTAssertThrowsError(try t.moveCluster(cluster, to: .inside(pouch)))
+        XCTAssertEqual(t.cluster(cluster)?.location, .inside(suitcase), "Nothing moved")
+    }
+}
