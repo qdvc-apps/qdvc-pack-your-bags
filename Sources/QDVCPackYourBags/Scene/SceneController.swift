@@ -120,6 +120,9 @@ final class SceneController {
         var slow = 0
         /// Frames longer than 25 ms: when they ended (seconds into the change) and how long they took.
         var long: [(at: Double, length: Double)] = []
+        /// Time spent in this class's own code (`tick` and `update`), in all and in the longest frame.
+        var ours = 0.0
+        var oursLongest = 0.0
     }
 
     func setUpIfNeeded() {
@@ -212,6 +215,11 @@ final class SceneController {
         absorbing = Self.absorbingFrames
         if Self.logsTransitions, previous != nil, !sameView {
             stats = TransitionStats(setUp: ProcessInfo.processInfo.systemUptime - started)
+        } else if var s = stats {
+            let spent = ProcessInfo.processInfo.systemUptime - started
+            s.ours += spent
+            s.oursLongest = max(s.oursLongest, spent)
+            stats = s
         }
     }
 
@@ -504,7 +512,12 @@ final class SceneController {
             badge.addChild(dot)
             e.addChild(badge)
         }
-        e.generateCollisionShapes(recursive: true)
+        // One box around the whole model, on the object's own entity: clicks and drags only need
+        // the object. A shape per part (`generateCollisionShapes(recursive: true)`) meant every
+        // moving object moved a dozen collision shapes every frame.
+        let bounds = e.visualBounds(relativeTo: e)
+        let box = ShapeResource.generateBox(size: bounds.extents).offsetBy(translation: bounds.center)
+        e.components.set(CollisionComponent(shapes: [box]))
         e.components.set(InputTargetComponent())
         return e
     }
@@ -545,6 +558,7 @@ final class SceneController {
 
     /// Called every frame with the time since the last one.
     func tick(_ frameTime: Double) {
+        let tickStarted = ProcessInfo.processInfo.systemUptime
         let dt: Double
         if absorbing > 0 {
             absorbing -= 1
@@ -584,6 +598,10 @@ final class SceneController {
         }
         bobPin()
         if var s = stats {
+            let spent = ProcessInfo.processInfo.systemUptime - tickStarted
+            s.ours += spent
+            s.oursLongest = max(s.oursLongest, spent)
+            if frameTime > 0.1 { Self.signposter.emitEvent("Long frame") }
             s.frames += 1
             s.total += frameTime
             s.longest = max(s.longest, frameTime)
@@ -597,10 +615,14 @@ final class SceneController {
                 let long = s.long.isEmpty ? "none" : s.long.map { frame in
                     String(format: "%.2f s (%.0f ms)", frame.at, frame.length * 1000)
                 }.joined(separator: ", ")
+                let ours: Double = s.ours * 1000, oursLongest: Double = s.oursLongest * 1000
+                let onTable = objectEntities.count
                 Self.log.notice("""
                     View change: \(setUp, format: .fixed(precision: 1)) ms to set up, \(frames) frames, \
                     mean \(mean, format: .fixed(precision: 1)) ms, longest \(longest, format: .fixed(precision: 1)) ms, \
-                    \(slow) slower than 45 fps; frames over 25 ms: \(long, privacy: .public)
+                    \(slow) slower than 45 fps; frames over 25 ms: \(long, privacy: .public); \
+                    in this app's scene code: \(ours, format: .fixed(precision: 1)) ms in all, \
+                    longest \(oursLongest, format: .fixed(precision: 1)) ms; \(onTable) things on the table
                     """)
             }
         }

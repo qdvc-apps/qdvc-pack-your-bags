@@ -5,9 +5,15 @@ import RealityKit
 // This file deliberately doesn't import SwiftUI: SwiftUI's `Material` would clash with RealityKit's.
 
 /// Builds a model from primitives, in centimetres, on a table at y = 0.
+///
+/// RealityKit draws every part of every mesh separately, so a model of a dozen boxes and tubes
+/// costs a dozen draw calls (and as many again for shadows) every frame. `finish()` merges the
+/// parts that share a material into one mesh, which leaves one draw call per colour.
 @MainActor
 final class Builder {
     let root = Entity()
+    /// The parts added so far, with a key naming their material, for `finish()`.
+    private var parts: [(entity: ModelEntity, key: String)] = []
     private static var materials: [String: SimpleMaterial] = [:]
 
     static func material(_ hex: String, roughness: Float = 0.6, metallic: Bool = false) -> SimpleMaterial {
@@ -26,12 +32,95 @@ final class Builder {
         return m
     }
 
-    private func add(_ mesh: MeshResource, _ material: any RealityKit.Material, at p: SIMD3<Float>,
+    private func add(_ mesh: MeshResource, _ material: any RealityKit.Material, key: String, at p: SIMD3<Float>,
                      rotation: simd_quatf? = nil) {
         let e = ModelEntity(mesh: mesh, materials: [material])
         e.position = p / 100
         if let rotation { e.orientation = rotation }
         root.addChild(e)
+        parts.append((e, key))
+    }
+
+    /// Material keys: the same key means the same material, so the parts can share a mesh.
+    private static func simpleKey(_ hex: String, _ roughness: Float = 0.6, _ metallic: Bool = false) -> String {
+        "s|\(hex)|\(roughness)|\(metallic)"
+    }
+
+    private static func softKey(_ hex: String, _ roughness: Float = 0.85, _ metallic: Bool = false) -> String {
+        "p|\(hex)|\(roughness)|\(metallic)"
+    }
+
+    /// Merges the parts that share a material into one mesh, with one mesh part per material, in a
+    /// single entity that replaces them. A part whose mesh can't be read is left as it is, and so
+    /// is everything under a pivot (`attach`): the lid is merged on its own and turns on its own.
+    @discardableResult
+    func finish() -> Entity {
+        var groups: [String: [ModelEntity]] = [:]
+        var order: [String] = []
+        var materials: [String: any RealityKit.Material] = [:]
+        for (e, key) in parts {
+            if groups[key] == nil {
+                order.append(key)
+                if let m = e.model?.materials.first { materials[key] = m }
+            }
+            groups[key, default: []].append(e)
+        }
+        var descriptors: [MeshDescriptor] = []
+        var merged: [ModelEntity] = []
+        var used: [any RealityKit.Material] = []
+        for key in order {
+            guard let members = groups[key], let material = materials[key],
+                  var d = Self.descriptor(merging: members) else { continue }
+            d.materials = .allFaces(UInt32(used.count))
+            descriptors.append(d)
+            used.append(material)
+            merged += members
+        }
+        guard !descriptors.isEmpty, let mesh = try? MeshResource.generate(from: descriptors) else { return root }
+        for e in merged { e.removeFromParent() }
+        let model = ModelEntity(mesh: mesh, materials: used)
+        model.name = "merged"
+        root.addChild(model)
+        parts = []
+        return root
+    }
+
+    /// One mesh of several parts, each moved by its entity's transform (relative to `root`, whose
+    /// direct children they are). Nil if any of them can't be read as triangles with normals.
+    private static func descriptor(merging members: [ModelEntity]) -> MeshDescriptor? {
+        var positions: [SIMD3<Float>] = []
+        var normals: [SIMD3<Float>] = []
+        var indices: [UInt32] = []
+        for e in members {
+            guard let mesh = e.model?.mesh else { return nil }
+            let local: simd_float4x4 = e.transform.matrix
+            for instance in mesh.contents.instances {
+                guard let model = mesh.contents.models[instance.model] else { return nil }
+                let m: simd_float4x4 = local * instance.transform
+                let turn = simd_float3x3(SIMD3<Float>(m.columns.0.x, m.columns.0.y, m.columns.0.z),
+                                         SIMD3<Float>(m.columns.1.x, m.columns.1.y, m.columns.1.z),
+                                         SIMD3<Float>(m.columns.2.x, m.columns.2.y, m.columns.2.z))
+                for part in model.parts {
+                    guard let triangles = part.triangleIndices?.elements, let partNormals = part.normals?.elements
+                    else { return nil }
+                    let partPositions = part.positions.elements
+                    guard partNormals.count == partPositions.count else { return nil }
+                    let base = UInt32(positions.count)
+                    for p in partPositions {
+                        let v: SIMD4<Float> = m * SIMD4<Float>(p.x, p.y, p.z, 1)
+                        positions.append(SIMD3<Float>(v.x, v.y, v.z))
+                    }
+                    for n in partNormals { normals.append(simd_normalize(turn * n)) }
+                    indices.append(contentsOf: triangles.map { $0 + base })
+                }
+            }
+        }
+        guard !indices.isEmpty else { return nil }
+        var d = MeshDescriptor(name: "merged")
+        d.positions = MeshBuffers.Positions(positions)
+        d.normals = MeshBuffers.Normals(normals)
+        d.primitives = .triangles(indices)
+        return d
     }
 
     static func rotation(yaw: Float = 0, pitch: Float = 0, roll: Float = 0) -> simd_quatf {
@@ -45,14 +134,15 @@ final class Builder {
         let radius = min(r, min(w, h, d) / 2 * 0.98)
         let mesh = MeshResource.generateBox(width: w / 100, height: h / 100, depth: d / 100, cornerRadius: radius / 100)
         let rot: simd_quatf? = (yaw == 0 && pitch == 0 && roll == 0) ? nil : Builder.rotation(yaw: yaw, pitch: pitch, roll: roll)
-        add(mesh, Builder.material(colour, roughness: rough, metallic: metal), at: [x, y, z], rotation: rot)
+        add(mesh, Builder.material(colour, roughness: rough, metallic: metal), key: Builder.simpleKey(colour, rough, metal),
+            at: [x, y, z], rotation: rot)
     }
 
     func clearBox(_ w: Float, _ h: Float, _ d: Float, at x: Float, _ y: Float, _ z: Float, _ colour: String,
                   opacity: Float, r: Float = 0) {
         let radius = min(r, min(w, h, d) / 2 * 0.98)
         let mesh = MeshResource.generateBox(width: w / 100, height: h / 100, depth: d / 100, cornerRadius: radius / 100)
-        add(mesh, Builder.clear(colour, opacity: opacity), at: [x, y, z])
+        add(mesh, Builder.clear(colour, opacity: opacity), key: "c|\(colour)|\(opacity)", at: [x, y, z])
     }
 
     enum Axis { case x, y, z }
@@ -67,11 +157,13 @@ final class Builder {
         case .x: rot = simd_quatf(angle: .pi / 2, axis: [0, 0, 1])
         case .z: rot = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
         }
-        add(mesh, Builder.material(colour, roughness: rough, metallic: metal), at: [x, y, z], rotation: rot)
+        add(mesh, Builder.material(colour, roughness: rough, metallic: metal), key: Builder.simpleKey(colour, rough, metal),
+            at: [x, y, z], rotation: rot)
     }
 
     func sphere(_ radius: Float, at x: Float, _ y: Float, _ z: Float, _ colour: String) {
-        add(MeshResource.generateSphere(radius: radius / 100), Builder.material(colour), at: [x, y, z])
+        add(MeshResource.generateSphere(radius: radius / 100), Builder.material(colour), key: Builder.simpleKey(colour),
+            at: [x, y, z])
     }
 
     // MARK: Custom meshes (MeshKit), in centimetres
@@ -96,7 +188,7 @@ final class Builder {
                  at p: SIMD3<Float> = [0, 0, 0], _ colour: String, smooth: Int = 2, rough: Float = 0.85) {
         let pts = MeshKit.rounded(outline.map { $0 / 100 }, iterations: smooth)
         guard let mesh = MeshKit.extrude(pts, thickness: thickness / 100, bevel: bevel / 100, plane: plane) else { return }
-        add(mesh, Builder.soft(colour, roughness: rough), at: p)
+        add(mesh, Builder.soft(colour, roughness: rough), key: Builder.softKey(colour, rough), at: p)
     }
 
     /// A round tube along a path of points (cm), smoothed into curves unless `smooth` is false.
@@ -105,7 +197,8 @@ final class Builder {
         let pts = path.map { $0 / 100 }
         let curve = smooth ? MeshKit.smooth(pts, closed: closed) : pts
         guard let mesh = MeshKit.tube(curve, halfN: radius / 100, halfB: radius / 100, closed: closed) else { return }
-        add(mesh, Builder.soft(colour, roughness: rough, metallic: metal), at: [0, 0, 0])
+        add(mesh, Builder.soft(colour, roughness: rough, metallic: metal), key: Builder.softKey(colour, rough, metal),
+            at: [0, 0, 0])
     }
 
     /// A flat strap along a path (cm): `halfN` across the path in the direction
@@ -117,14 +210,15 @@ final class Builder {
         guard let mesh = MeshKit.tube(curve, halfN: halfN / 100, halfB: halfB / 100, reference: facing,
                                       closed: closed, sides: 14)
         else { return }
-        add(mesh, Builder.soft(colour, roughness: rough), at: [0, 0, 0])
+        add(mesh, Builder.soft(colour, roughness: rough), key: Builder.softKey(colour, rough), at: [0, 0, 0])
     }
 
     /// A shape turned from a (radius, height) profile in cm, its axis along `axis` through `p`.
     func lathe(_ profile: [SIMD2<Float>], at p: SIMD3<Float>, axis: Axis = .y, _ colour: String, caps: Bool = true,
                rough: Float = 0.5, metal: Bool = false) {
         guard let mesh = MeshKit.lathe(profile.map { $0 / 100 }, caps: caps) else { return }
-        add(mesh, Builder.soft(colour, roughness: rough, metallic: metal), at: p, rotation: Builder.axisRotation(axis))
+        add(mesh, Builder.soft(colour, roughness: rough, metallic: metal), key: Builder.softKey(colour, rough, metal),
+            at: p, rotation: Builder.axisRotation(axis))
     }
 
     /// A ring (torus) of `radius` around `axis`, with a tube of radius `tube` (cm).
@@ -145,13 +239,13 @@ final class Builder {
     func loft(_ path: [SIMD3<Float>], across: [Float], up: [Float], _ colour: String, rough: Float = 0.7) {
         guard let mesh = MeshKit.loft(path.map { $0 / 100 }, across: across.map { $0 / 100 },
                                       up: up.map { $0 / 100 }) else { return }
-        add(mesh, Builder.soft(colour, roughness: rough), at: [0, 0, 0])
+        add(mesh, Builder.soft(colour, roughness: rough), key: Builder.softKey(colour, rough), at: [0, 0, 0])
     }
 
     /// A patch from a centre to a ring of points (cm).
     func fan(centre: SIMD3<Float>, ring: [SIMD3<Float>], _ colour: String, rough: Float = 0.8) {
         guard let mesh = MeshKit.fan(centre: centre / 100, ring: ring.map { $0 / 100 }) else { return }
-        add(mesh, Builder.soft(colour, roughness: rough), at: [0, 0, 0])
+        add(mesh, Builder.soft(colour, roughness: rough), key: Builder.softKey(colour, rough), at: [0, 0, 0])
     }
 
     /// Gingham on the top of a garment lying flat: the same outline as its `extrude` (cm, rounded
@@ -160,8 +254,12 @@ final class Builder {
                dark: String) {
         let pts = MeshKit.rounded(outline.map { $0 / 100 }, iterations: smooth)
         let cells = MeshKit.checkCells(pts, cell: cell / 100, margin: margin / 100)
-        if let m = MeshKit.tiles(cells.mid, y: y / 100) { add(m, Builder.soft(mid, roughness: 0.9), at: [0, 0, 0]) }
-        if let d = MeshKit.tiles(cells.dark, y: (y + 0.025) / 100) { add(d, Builder.soft(dark, roughness: 0.9), at: [0, 0, 0]) }
+        if let m = MeshKit.tiles(cells.mid, y: y / 100) {
+            add(m, Builder.soft(mid, roughness: 0.9), key: Builder.softKey(mid, 0.9), at: [0, 0, 0])
+        }
+        if let d = MeshKit.tiles(cells.dark, y: (y + 0.025) / 100) {
+            add(d, Builder.soft(dark, roughness: 0.9), key: Builder.softKey(dark, 0.9), at: [0, 0, 0])
+        }
     }
 
     /// Adds another builder's parts under a pivot entity (named, positioned in cm), so they can
@@ -170,7 +268,7 @@ final class Builder {
         let pivot = Entity()
         pivot.name = name
         pivot.position = p / 100
-        pivot.addChild(other.root)
+        pivot.addChild(other.finish())
         root.addChild(pivot)
     }
 
@@ -934,7 +1032,7 @@ enum ModelFactory {
             b.box(w, h, dp, at: 0, h / 2, 0, c, r: min(w, h, dp) * 0.2)
             b.box(w * 1.01, h * 1.01, min(2, dp * 0.15), at: 0, h / 2, 0, Hex.shade(c, 0.8), r: 0.3)
         }
-        return b.root
+        return b.finish()
     }
 
     // MARK: Parts

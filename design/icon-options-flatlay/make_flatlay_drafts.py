@@ -5,8 +5,9 @@ shadow) and the "Sherbet" tile colours from tools/make_icon.py.
 
     python3 design/icon-options-flatlay/make_flatlay_drafts.py
 
-writes option-a.svg … option-d.svg and icon-options-flatlay.png (a contact sheet with each draft
-at 512, 128, 32 and 16 px; needs rsvg-convert and Pillow) next to this script.
+writes option-a.svg … option-e.svg, icon-options-flatlay.png (a contact sheet with each draft at
+512, 128, 32 and 16 px) and icon-option-e.png (option E on its own, beside A and D), next to this
+script. Needs rsvg-convert and Pillow.
 """
 
 import importlib.util
@@ -424,12 +425,221 @@ def option_d():
 
 
 # ---------------------------------------------------------------------------
+# E: A's layout in D's colours, with things that have thickness. Each thing is drawn from straight
+# above but slightly from the front, as in the app's angled view: its sides show below its top, the
+# top is shaded from a light at the top left, with a highlight and a soft contact shadow.
+
+E_TINT = "#6E5A48"
+
+
+def ext(d, depth, side, step=1.5, layers=None):
+    """The sides of a shape with outline `d`, `depth` px thick: copies stepping down the screen.
+    `layers` optionally colours the side in bands, as [(from, to, colour)] in px from the top."""
+    out = []
+    k = depth
+    while k > 0:
+        colour = side
+        for a, b, c in layers or []:
+            if a <= k <= b:
+                colour = c
+        out.append(f'<path d="{d}" transform="translate(0 {k:.1f})" fill="{colour}"/>')
+        k -= step
+    return "".join(out)
+
+
+def rr(x, y, w, h, r):
+    """A rounded rectangle as a path."""
+    r = min(r, w / 2, h / 2)
+    return (f"M{x + r},{y} H{x + w - r} A{r},{r} 0 0 1 {x + w},{y + r} V{y + h - r} A{r},{r} 0 0 1 {x + w - r},{y + h} "
+            f"H{x + r} A{r},{r} 0 0 1 {x},{y + h - r} V{y + r} A{r},{r} 0 0 1 {x + r},{y} Z")
+
+
+def top(d, fill, uid, highlight=0.5, rim="#FFFFFF"):
+    """A top face: its fill, a soft highlight at the top left, and a light rim along the top edge."""
+    return (f'<path d="{d}" fill="{fill}"/>'
+            f'<clipPath id="c{uid}"><path d="{d}"/></clipPath>'
+            f'<g clip-path="url(#c{uid})"><path d="{d}" fill="url(#gloss)" opacity="{highlight}"/>'
+            f'<path d="{d}" fill="none" stroke="{rim}" stroke-width="7" opacity="0.45" transform="translate(2 3)"/>'
+            '</g>')
+
+
+def grad(uid, light, deep, x2=0.7, y2=1):
+    return (f'<linearGradient id="{uid}" x1="0" y1="0" x2="{x2}" y2="{y2}">'
+            f'<stop offset="0" stop-color="{light}"/><stop offset="1" stop-color="{deep}"/></linearGradient>')
+
+
+E_DEFS = (
+    '<radialGradient id="gloss" cx="0.25" cy="0.15" r="0.75"><stop offset="0" stop-color="#FFFFFF" '
+    'stop-opacity="0.85"/><stop offset="0.45" stop-color="#FFFFFF" stop-opacity="0.18"/>'
+    '<stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>'
+    '<filter id="contact" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="9"/></filter>'
+    '<filter id="inner" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>'
+    + grad("eCase", "#D3EBFF", CASE) + grad("eLining", "#FFFFFF", "#DDEEFC")
+    + grad("eShirt", "#B5D2F2", SHIRT) + grad("eNavy", "#4864A8", NAVY) + grad("ePass", "#FFFFFF", "#F1ECE6")
+    + grad("eCoral", "#FFC2B4", CORAL) + grad("eStar", "#FFE6A3", STAR) + grad("ePocket", "#FCDDDA", PACK_LIGHT)
+    + '<radialGradient id="ePack" cx="0.35" cy="0.28" r="0.85"><stop offset="0" stop-color="#FBD0CD"/>'
+    f'<stop offset="0.6" stop-color="{PACK}"/><stop offset="1" stop-color="#EC9098"/></radialGradient>'
+    '<linearGradient id="eRoll" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5FC4A2"/>'
+    '<stop offset="0.35" stop-color="#C4F1E2"/><stop offset="1" stop-color="#4DB08F"/></linearGradient>'
+)
+
+
+def contact(d, dx=6, dy=16, opacity=0.38):
+    return (f'<path d="{d}" transform="translate({dx} {dy})" fill="{E_TINT}" opacity="{opacity}" '
+            'filter="url(#contact)"/>')
+
+
+def e_open_suitcase():
+    w, h, gap, depth = 112, 208, 12, 22
+    out = []
+    left, right = rr(-gap / 2 - w, -h / 2, w, h, 26), rr(gap / 2, -h / 2, w, h, 26)
+    out.append(contact(rr(-gap / 2 - w, -h / 2, 2 * w + gap, h, 26), dy=depth + 6))
+    # Handle on the base's outer edge, then the shells' sides, then their rims.
+    handle = rr(-gap / 2 - w - 16, -32, 26, 64, 12)
+    out.append(ext(handle, 14, "#2A3660") + top(handle, INK, "eh", 0.4))
+    out.append(f'<rect x="{-gap / 2 - 2}" y="-78" width="{gap + 4}" height="{156 + depth}" fill="{CASE_DEEP}"/>')
+    for i, d in enumerate((left, right)):
+        out.append(ext(d, depth, CASE_DEEP, layers=[(depth - 4, depth, "#5A92CB")]))
+        out.append(top(d, "url(#eCase)", f"es{i}", 0.55))
+    # Linings, sunk into the shells: an inner shadow along the top and left.
+    for i, x0 in enumerate((-gap / 2 - w, gap / 2)):
+        lin = rr(x0 + 13, -h / 2 + 13, w - 26, h - 26, 16)
+        out.append(f'<path d="{lin}" fill="url(#eLining)"/>')
+        out.append(f'<clipPath id="cl{i}"><path d="{lin}"/></clipPath>'
+                   f'<g clip-path="url(#cl{i})"><path d="{lin}" fill="none" stroke="{CASE_DEEP}" stroke-width="16" '
+                   'opacity="0.45" transform="translate(-4 -6)" filter="url(#inner)"/></g>')
+    # Packed in the base: a folded top, a rolled tee and a little pouch, each with its own thickness.
+    bx = -gap / 2 - w + 22
+    folded = rr(bx, -80, 68, 58, 10)
+    out.append(contact(folded, 3, 6, 0.3) + ext(folded, 9, "#E8826E") + top(folded, "url(#eCoral)", "ef", 0.45))
+    out.append(f'<path d="M{bx + 22},-80 L{bx + 34},-64 L{bx + 46},-80" fill="none" stroke="#FFFFFF" '
+               'stroke-width="5" stroke-linejoin="round"/>')
+    roll = rr(bx, -10, 68, 34, 17)
+    out.append(contact(roll, 3, 7, 0.3) + f'<path d="{roll}" fill="url(#eRoll)"/>')
+    out.append(f'<ellipse cx="{bx + 6}" cy="7" rx="6" ry="15" fill="#3FA383"/>'
+               f'<path d="M{bx + 4},0 Q{bx + 10},7 {bx + 4},14" fill="none" stroke="#C4F1E2" stroke-width="2.5"/>')
+    pouch = rr(bx, 40, 68, 42, 12)
+    out.append(contact(pouch, 3, 6, 0.3) + ext(pouch, 10, "#E7B240") + top(pouch, "url(#eStar)", "ep", 0.5))
+    out.append(f'<line x1="{bx + 8}" y1="50" x2="{bx + 60}" y2="50" stroke="#FFFFFF" stroke-width="4" '
+               'stroke-linecap="round" stroke-dasharray="1 8"/>')
+    # The lid: a zipped mesh pocket and crossed straps casting small shadows.
+    lx = gap / 2 + 13
+    pocket = rr(lx + 8, -78, w - 42, 72, 10)
+    out.append(contact(pocket, 2, 4, 0.2) + ext(pocket, 4, "#A9CDEF") + f'<path d="{pocket}" fill="#D4E9FB"/>')
+    out.append(f'<line x1="{lx + 14}" y1="-70" x2="{lx + w - 40}" y2="-70" stroke="{CASE_DEEP}" stroke-width="4" '
+               'stroke-linecap="round" stroke-dasharray="2 6"/>')
+    straps = f"M{lx + 6},12 L{lx + w - 32},86 M{lx + w - 32},12 L{lx + 6},86"
+    out.append(f'<path d="{straps}" stroke="{E_TINT}" stroke-width="10" stroke-linecap="round" opacity="0.25" '
+               'transform="translate(2 4)" filter="url(#contact)"/>')
+    out.append(f'<path d="{straps}" stroke="#86B9E6" stroke-width="10" stroke-linecap="round"/>'
+               f'<path d="{straps}" stroke="#E6F3FF" stroke-width="3" stroke-linecap="round" transform="translate(-1 -2)"/>')
+    out.append(f'<circle cx="{lx + (w - 26) / 2}" cy="51" r="9" fill="{CASE_DEEP}"/>'
+               f'<circle cx="{lx + (w - 26) / 2 - 2}" cy="48" r="3" fill="#FFFFFF" opacity="0.7"/>')
+    return g(0, -depth / 2, "".join(out))
+
+
+def e_shirt():
+    depth = 16
+    body = rr(-88, -104, 176, 214, 20)
+    out = [contact(body, dy=depth + 6),
+           ext(body, depth, SHIRT_DEEP, layers=[(5, 6.5, "#9DBFE8"), (10, 11.5, "#9DBFE8"), (depth - 3, depth, "#4E79AE")]),
+           top(body, "url(#eShirt)", "esh", 0.6)]
+    stripes = []
+    for i in range(-4, 5):
+        stripes.append(f'<rect x="{i * 22 - 7}" y="-104" width="11" height="214" fill="#FFFFFF" opacity="0.26"/>')
+        if -104 <= i * 24 <= 104:
+            stripes.append(f'<rect x="-88" y="{i * 24 - 6}" width="176" height="11" fill="#FFFFFF" opacity="0.26"/>')
+    out.append(f'<g clip-path="url(#cesh)">{"".join(stripes)}</g>')
+    # Placket, buttons with small shadows, the neck band and raised collar wings.
+    out.append(f'<line x1="0" y1="-66" x2="0" y2="110" stroke="{SHIRT_DEEP}" stroke-width="10"/>')
+    for y in (-34, 6, 46, 86):
+        out.append(f'<circle cx="1.5" cy="{y + 2.5}" r="6.5" fill="{E_TINT}" opacity="0.35"/>'
+                   f'<circle cx="0" cy="{y}" r="6.5" fill="#FFFFFF"/>')
+    out.append(f'<path d="M-40,-104 Q0,-72 40,-104" fill="none" stroke="#3E6AA4" stroke-width="12"/>')
+    for sx in (-1, 1):
+        wing = f"M{sx * 46},-106 L{sx * 2},-56 L{sx * 10},-106 Z"
+        out.append(f'<path d="{wing}" fill="{E_TINT}" opacity="0.3" transform="translate(3 6)" filter="url(#contact)"/>'
+                   + ext(wing, 4, "#D5DDEB", step=1) +
+                   f'<path d="{wing}" fill="#FFFFFF" stroke="#E3E8F2" stroke-width="2" stroke-linejoin="round"/>')
+    out.append(f'<path d="{rr(-66, -40, 40, 34, 6)}" fill="none" stroke="{SHIRT_DEEP}" stroke-width="4"/>')
+    return g(0, -depth / 2, "".join(out))
+
+
+def e_passport():
+    out = []
+    # The boarding pass, thin, tucked behind at an angle.
+    bp = rr(-58, -118, 150, 188, 12)
+    pass_parts = (contact(bp, 4, 8, 0.3) + ext(bp, 3, "#DCD3C8", step=1) + top(bp, "url(#ePass)", "ebp", 0.3)
+                  + f'<path d="M-58,-106 A12,12 0 0 1 -46,-118 H80 A12,12 0 0 1 92,-106 V-84 H-58 Z" fill="{CORAL}"/>'
+                  + "".join(f'<rect x="{44 + i * 7}" y="-70" width="{3 + (i % 3)}" height="38" fill="{INK}"/>'
+                            for i in range(6)))
+    out.append(f'<g transform="rotate(14)">{pass_parts}</g>')
+    # The passport: covers and pages along its edge, the emblem embossed in gold.
+    pp = rr(-70, -92, 140, 188, 14)
+    out.append(contact(pp, dy=18) + ext(pp, 12, NAVY, step=1,
+                                        layers=[(3, 9.5, "#F4ECDC"), (9.5, 12, "#1F3366")]))
+    out.append(top(pp, "url(#eNavy)", "epp", 0.35, rim="#9FB2E0"))
+    emblem = ('<circle cx="0" cy="-14" r="34" fill="none" stroke-width="7"/>'
+              '<path d="M-34,-14 L34,-14 M0,-48 Q24,-14 0,20 Q-24,-14 0,-48" fill="none" stroke-width="5"/>'
+              '<rect x="-36" y="42" width="72" height="10" rx="5" stroke="none"/>')
+    out.append(f'<g stroke="#1B2D5C" fill="#1B2D5C" transform="translate(1.5 2.5)">{emblem}</g>'
+               f'<g stroke="{GOLD}" fill="{GOLD}">{emblem}</g>'
+               f'<rect x="-24" y="62" width="48" height="8" rx="4" fill="{GOLD}" opacity="0.7"/>')
+    return g(0, -8, "".join(out))
+
+
+def e_backpack():
+    depth = 28
+    body = ("M-90,108 L-90,-30 C-90,-96 -52,-114 0,-114 C52,-114 90,-96 90,-30 L90,108 "
+            "Q90,120 78,120 L-78,120 Q-90,120 -90,108 Z")
+    out = [contact(body, dy=depth + 8)]
+    # The grab loop, a little tube: dark underneath, lighter on top.
+    loop = "M-24,-108 C-24,-150 24,-150 24,-108"
+    out.append(f'<path d="{loop}" fill="none" stroke="#B85F69" stroke-width="15" stroke-linecap="round" '
+               'transform="translate(0 6)"/>'
+               f'<path d="{loop}" fill="none" stroke="{PACK_DEEP}" stroke-width="13" stroke-linecap="round"/>'
+               f'<path d="{loop}" fill="none" stroke="#FBD0CD" stroke-width="4" stroke-linecap="round" '
+               'transform="translate(-2 -3)"/>')
+    out.append(ext(body, depth, PACK_DEEP, layers=[(depth - 6, depth, "#C96B76"), (8, 10, "#E89AA0")]))
+    out.append(top(body, "url(#ePack)", "ebk", 0.55))
+    out.append('<path d="M-70,-26 C-70,-80 -40,-94 0,-94 C40,-94 70,-80 70,-26" fill="none" stroke="#FFFFFF" '
+               'stroke-width="5" stroke-linecap="round" stroke-dasharray="2 9" opacity="0.9"/>')
+    pocket = rr(-64, 14, 128, 88, 26)
+    out.append(contact(pocket, 3, 10, 0.35) + ext(pocket, 10, PACK_DEEP) + top(pocket, "url(#ePocket)", "epk", 0.5))
+    out.append('<line x1="-46" y1="34" x2="46" y2="34" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>'
+               f'<rect x="34" y="28" width="10" height="24" rx="4" fill="{INK}"/>')
+    star = make_icon.star_path(-40, -36, 23, 10)
+    out.append(ext(star, 3, "#E7B240", step=1)
+               + f'<path d="{star}" fill="url(#eStar)" stroke="#FFFFFF" stroke-width="4" stroke-linejoin="round"/>')
+    return g(0, -depth / 2 + 4, "".join(out))
+
+
+def option_e():
+    inner = []
+    thick = 12
+    for x, y in CELLS:
+        inner.append(f'<rect x="{x}" y="{y + thick + 6}" width="{CELL}" height="{CELL}" rx="46" fill="#7A6654" '
+                     'opacity="0.28" filter="url(#soft)"/>')
+        inner.append(f'<rect x="{x}" y="{y + thick}" width="{CELL}" height="{CELL}" rx="46" fill="#CFC4B7"/>')
+        inner.append(f'<rect x="{x}" y="{y}" width="{CELL}" height="{CELL}" rx="46" fill="url(#ePlatform)"/>')
+        inner.append(f'<rect x="{x + 2}" y="{y + 2}" width="{CELL - 4}" height="{CELL - 4}" rx="44" fill="none" '
+                     'stroke="#FFFFFF" stroke-width="3" opacity="0.8"/>')
+    things = [(e_open_suitcase(), 0.98), (e_shirt(), 0.95), (e_passport(), 0.95), (e_backpack(), 0.95)]
+    for i, (body, s) in enumerate(things):
+        cx, cy = centre(i)
+        inner.append(g(cx, cy, body, s))
+    defs = E_DEFS + grad("ePlatform", "#FBF8F4", "#EEE7DF", 0.3, 1)
+    return frame("".join(inner), bg=LINEN, tint=E_TINT, extra_defs=defs)
+
+
+# ---------------------------------------------------------------------------
 
 OPTIONS = [
     ("A", "Platforms", "straight down, on frosted platforms", option_a),
     ("B", "Angled", "the app's angled view: bags standing", option_b),
     ("C", "Knolling", "no platforms, bolder things", option_c),
     ("D", "Like the app", "Linen table, labels and the pin", option_d),
+    ("E", "Platforms on Linen, 3D", "A's layout, D's colours, things with thickness", option_e),
 ]
 
 
@@ -444,7 +654,7 @@ def main():
     bold = ImageFont.truetype("/usr/share/fonts/opentype/inter/Inter-Bold.otf", 30)
     regular = ImageFont.truetype("/usr/share/fonts/opentype/inter/Inter-Regular.otf", 22)
     cell_w, cell_h = 1000, 640
-    sheet = Image.new("RGB", (cell_w * 2, cell_h * 2), "#F5F5F7")
+    sheet = Image.new("RGB", (cell_w * 2, cell_h * ((len(OPTIONS) + 1) // 2)), "#F5F5F7")
     draw = ImageDraw.Draw(sheet)
     for n, (letter, name, note, fn) in enumerate(OPTIONS):
         svg = fn()
@@ -459,6 +669,23 @@ def main():
             sheet.paste(img, (x, y), img)
             x += size + 40
     sheet.save(HERE / "icon-options-flatlay.png")
+    # E on its own, at the same sizes, beside A and D for comparison.
+    single = Image.new("RGB", (cell_w + 560, cell_h), "#F5F5F7")
+    d2 = ImageDraw.Draw(single)
+    d2.text((30, 22), "E  Platforms on Linen, with depth", font=bold, fill="#26262B")
+    d2.text((30, 62), "A's layout in D's colours; the things have thickness, shading and highlights", font=regular,
+            fill="#6E6E73")
+    svg = option_e()
+    x = 20
+    for size in (512, 128, 32, 16):
+        img = Image.open(io.BytesIO(render(svg, size))).convert("RGBA")
+        single.paste(img, (x, 100 + ((512 - size) // 2 if size < 512 else 0)), img)
+        x += size + 40
+    d2.text((x + 10, 120), "A and D, for comparison", font=regular, fill="#6E6E73")
+    for k, fn in enumerate((option_a, option_d)):
+        img = Image.open(io.BytesIO(render(fn(), 220))).convert("RGBA")
+        single.paste(img, (x + 10, 160 + k * 230), img)
+    single.save(HERE / "icon-option-e.png")
 
 
 if __name__ == "__main__":

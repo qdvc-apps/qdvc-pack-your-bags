@@ -87,7 +87,7 @@ follows the flatlay's arrangement, a bag can move a metre or two on the table wh
 place on screen, and a jump as high as the table distance made it seem to hang in the air while
 the camera followed it. Jumps into and out of bags still follow the distance on the table.
 
-Building models (`ModelFactory`, `MeshKit`, `generateCollisionShapes`) and label meshes
+Building models (`ModelFactory`, `MeshKit`) and label meshes
 (`generateText`) is slow and has to happen on the main thread, and a view change used to rebuild
 every model coming into view and every label at once. That stalled the first frames, and because
 the tweens were stepped by the real frame time, the animation then jumped ahead. So:
@@ -106,9 +106,14 @@ the tweens were stepped by the real frame time, the animation then jumped ahead.
 To measure a view change, run `defaults write qdvc.packyourbags.mac LogSceneTransitions -bool YES`,
 restart the app, and watch `log stream --predicate 'subsystem == "qdvc.packyourbags.mac"'`: each
 change logs the time spent setting it up, the number of frames, the mean and longest frame times,
-how many frames were slower than 45 fps, and when each frame over 25 ms ended (seconds into the
-change) and how long it took. Scene updates are also marked as "Scene update"
-signpost intervals (Instruments, Points of Interest / os_signpost). Bag and named
+how many frames were slower than 45 fps, when each frame over 25 ms ended (seconds into the change)
+and how long it took, how much of the time was spent in `SceneController`'s own code (in all, and in
+its longest frame), and how many things are on the table. Scene updates are also marked as "Scene
+update" signpost intervals, and frames over 100 ms as "Long frame" signpost events (Instruments,
+Points of Interest / os_signpost). If the long frames aren't spent in our code, they're RealityKit's
+(rendering, physics) or the system's: profile with Instruments' RealityKit Trace template.
+
+Bag and named
 cluster platforms have collision and are named `region:<uuid>`, so clicking one selects it. The
 selection gets a plate underneath and a pin (a lathed teardrop) bobbing above it. The platforms and labels
 (`generateText`, laid flat) are rebuilt when the regions change. The camera is a `PerspectiveCamera`
@@ -141,6 +146,14 @@ These meshes use a `PhysicallyBasedMaterial` with `faceCulling = .none` (`Builde
 `MeshKit` sets normals explicitly, so a triangle wound the wrong way still shows. When changing a
 model, keep its catalogue size (`ObjectKind` in the core) in step: the layout uses it for the
 footprint.
+
+RealityKit draws every mesh part separately (and again for shadows), so a model of a dozen parts
+costs a dozen draw calls a frame, and a whole flatlay thousands. `Builder.finish()` merges the parts
+that share a material (each part is added with a key naming its material) into one mesh with one
+part per material, in a single entity; `ModelFactory.model` returns `finish()`, and `attach` merges
+the lid's builder on its own, so the lid still turns on its pivot. A part whose mesh can't be read
+as triangles with normals is left as it is. Anything that needs to find a part of a model by name
+must live under a pivot.
 
 Input uses SwiftUI's entity-targeted gestures (`targetedToAnyEntity()`), so every object and the floor have an `InputTargetComponent` and collision shapes. A drag on an object
 moves it across the table (`unproject(_:from:to:ontoPlane:)` with the plane y = 0), highlights the drop
@@ -181,7 +194,8 @@ The app was written without a Mac or a compiler. If something is off in 3D, chec
    (Apple's documentation: "You can add a perspective camera anywhere in your scene to control the
    point of view"). If the view seems fixed or wrongly framed, that's the place to look.
 2. **Clicks and drags in 3D.** They need `InputTargetComponent` plus collision on the entity or an
-   ancestor. `generateCollisionShapes(recursive:)` runs after each model is built.
+   ancestor. Each object's entity gets one box around its visual bounds when it's built (not a shape
+   per part, which made every moving object move a dozen shapes each frame).
 3. **Text labels** lie flat by turning −90° about x. If they read upside down or mirrored, flip the
    angle in `SceneController.label`.
 4. **Custom meshes** (`MeshKit`): if a shape looks inside out or too dark, check the normals in

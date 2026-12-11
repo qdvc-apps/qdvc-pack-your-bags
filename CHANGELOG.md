@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.3
+
+- Faster frames while things move: each model's parts are merged into one mesh per colour, so it's
+  drawn with a few draw calls instead of one per part, and each object has one collision box
+  instead of one per part.
+- The view-change log also reports the time spent in the scene's own code and how many things are on
+  the table, and marks frames over 100 ms as signpost events, to tell our code from RealityKit's.
+- Icon draft E: option A's layout in option D's colours, with things that have thickness, shading and
+  highlights.
+
 ## 0.4.2
 
 - Bags no longer seem to hang in mid-air between views: a thing jumps only as high as it moves across
