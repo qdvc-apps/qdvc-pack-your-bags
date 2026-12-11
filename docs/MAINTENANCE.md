@@ -203,7 +203,12 @@ keeps the ID, so the contents stay inside. "Show in Sidebar" (from the 3D view) 
 scroll to the row (`sidebarRevealRequest`) and flash it (`flashing`, about 1.4 s). The search field
 is `.searchable(placement: .sidebar)`, at the top of the outline, placed by SwiftUI rather than as a
 header above the list (see the sidebar glitch in section 4). The footer ("X of Y ticked off") has an
-opaque bar background, so rows scrolling under it don't show through.
+opaque bar background, so rows scrolling under it don't show through. It also holds the packed filter
+(`TripUIState.packedFilter`, a `PackedFilter` from the core): rows are kept when they match or when
+something inside them does (`PackedFilter.shows`), so a ticked bag stays when something in it isn't
+packed yet; clusters with nothing shown are left out, and search results are filtered too. It's in the
+footer rather than above the list for the same reason as the search field. "Show in Sidebar" sets
+the filter back to All when it hides the row.
 
 ### 1.6 Table colours and the item picker
 

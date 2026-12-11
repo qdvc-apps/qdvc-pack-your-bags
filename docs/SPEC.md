@@ -64,12 +64,12 @@ typing it or by weighing it on a kitchen scale.
 | Laptop | item | 1.4 kg | |
 | Cable: IEC figure 8 | item | 0.15 kg | Plug type [1] |
 | Cable: USB-C | item | 0.04 kg | Colour |
-| Small tray | item | 0.1 kg | |
+| Small tray | item | 0.1 kg | Colour |
 | Plug adapter | item | 0.08 kg | **Decided:** from plug type, to socket type |
 | Multi-port USB charging block | item | 0.3 kg | (Usually powered through the figure-8 cable) |
 | Compact USB charging plug | item | 0.06 kg | Plug type [1] |
 | USB fan | item | 0.15 kg | |
-| Powerbank | item | 0.3 kg | **Decided:** capacity in mAh, shown as Wh |
+| Powerbank | item | 0.3 kg | **Decided:** capacity in mAh, shown as Wh; colour |
 | Travel pram (modelled after the Stokke/Babyzen YOYO) | item | 6.0 kg | |
 | Shampoo | item | 0.1 kg | **Decided:** volume in ml |
 | Toothpaste | item | 0.08 kg | **Decided:** volume in ml |
@@ -129,6 +129,11 @@ typing it or by weighing it on a kitchen scale.
 | Baby changing mat (folded) | item | 0.2 kg | Colour |
 | Ethernet cable | item | 0.06 kg | Colour |
 | USB-C multiport adapter | item | 0.08 kg | |
+| Analog watch | item | 0.045 kg | Strap colour |
+| Nail clippers | item | 0.03 kg | |
+| Vest (a sleeveless knitted sweater, V-neck) | item | 0.25 kg | Colour |
+| Set of keys | item | 0.06 kg | Key fob colour |
+| Combination padlock | item | 0.05 kg | Colour |
 
 [1] Plug type, chosen per object: Type I with earthing pin, Type I without earthing pin, Type G,
 Type F. More types can be added later.
@@ -140,7 +145,8 @@ Colours can be changed for bags, clothes and shoes (including the baby's), water
 smart watch's strap, the USB fan's accent, the pram's hood, gifts' wrapping, the nappies' and wipes'
 packaging, the comb, towels, wired earphones, sunglasses' frames, pills, USB-C cables, the shaver, the
 smartphone's case, the wallet, the wireless charging cable, the smart thermometer, the microfibre cloth,
-the wireless powerbank, the baby changing mat, the ethernet cable and Other items. Shirts (and the baby's shirt) can be plain or checkered
+the wireless powerbank, the baby changing mat, the ethernet cable, the small tray, the powerbank, the
+analog watch's strap, the key fob, the padlock and Other items. Shirts (and the baby's shirt) can be plain or checkered
 (gingham in their colour), and pouches plain or striped (their colour and a second one).
 
 Anything can be **replaced with another kind** (bags with bags of the same level, items with items),
@@ -229,7 +235,9 @@ The 3D view pans with a two-finger scroll (or a mouse wheel) and zooms with a pi
 dragging moves things only. Right-clicking something in 3D shows the same menu as in the outline, with
 "Show in Sidebar" in place of "Show in 3D". Double-clicking a Level 1 bag in the outline, in the
 flatlay, zooms to its mat. **Packed colours** (in the 3D view's toolbar) show everything in grey, and
-what's ticked off as packed in green. The search box sits at the top of the outline.
+what's ticked off as packed in green. The search box sits at the top of the outline, and a filter at
+its foot shows everything, only what's not packed yet, or only what's packed (keeping the bags around
+each match, to show where it is).
 
 ## 6. Weighing workflow
 

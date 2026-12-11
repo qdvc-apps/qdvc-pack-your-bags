@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.2
+
+- The sidebar can show everything, only what's not packed yet, or only what's packed (a filter at its
+  foot); the bags around each match stay, to show where it is.
+- The small tray and the powerbank can be recoloured.
+- New: analog watch, nail clippers, vest (a sleeveless knitted sweater), set of keys and combination
+  padlock.
+
 ## 0.5.1
 
 - New app icon: a flatlay of an open suitcase, a shirt, a passport and a backpack on four platforms

@@ -58,6 +58,7 @@ final class TripUIState {
     var zoom: Double = 1
     var showInspector = true
     var searchText = ""
+    var packedFilter: PackedFilter = .all
     var sheet: Sheet?
     var notice: String?
     /// Bumped to ask the 3D view to frame everything again.
@@ -112,6 +113,8 @@ final class TripUIState {
     /// Selects an object or cluster, unfolds the sidebar around it, scrolls to it and flashes it.
     func revealInSidebar(_ id: UUID, in trip: Trip) {
         if !searchText.isEmpty { searchText = "" }
+        let hidden = trip.object(id).map { !packedFilter.shows($0, in: trip) } ?? !packedFilter.shows(cluster: id, in: trip)
+        if hidden { packedFilter = .all }
         selection = id
         unfold(around: id, in: trip)
         sidebarTarget = id

@@ -814,6 +814,29 @@ enum ModelFactory {
             for i in 0..<12 {
                 b.box(0.12, 0.05, 2.0, at: -8.5 + 17 * Float(i) / 11, 2.32, 11.9, Hex.shade(c, 0.72))
             }
+        case .vest:
+            // A sleeveless knitted V-neck, lying flat: ribbed neckline, armholes and hem, and a
+            // cable down each side of the front.
+            let half: [SIMD2<Float>] = [[0, -10], [7, -27], [14, -27.5], [15, -24.5], [15.6, -19.5], [17.4, -14.2],
+                                        [21, -11], [21, 24.5], [20.5, 28]]
+            b.extrude(mirrored(half), thickness: 1.8, bevel: 0.8, plane: .xz, c, rough: 0.95)
+            let rib = Hex.shade(c, 0.85)
+            let vNeck: [SIMD2<Float>] = [[-7, -27.3], [0, -10], [7, -27.3], [5.4, -27.3], [0, -13.2], [-5.4, -27.3]]
+            b.extrude(vNeck, thickness: 2.05, bevel: 0.35, plane: .xz, rib, smooth: 0, rough: 0.95)
+            b.extrude([[-20.9, 24.6], [20.9, 24.6], [20.5, 28], [-20.5, 28]], thickness: 2.05, bevel: 0.4, plane: .xz,
+                      rib, smooth: 1, rough: 0.95)
+            for i in 0..<20 {
+                b.box(0.12, 0.05, 3.0, at: -19.5 + 39 * Float(i) / 19, 2.07, 26.3, Hex.shade(c, 0.72))
+            }
+            for sx in [-1, 1] as [Float] {
+                let armhole: [SIMD3<Float>] = [[sx * 14.3, 1.75, -27.2], [sx * 14.9, 1.75, -24.3], [sx * 15.4, 1.75, -19.4],
+                                               [sx * 17.2, 1.75, -14.0], [sx * 20.6, 1.75, -11.2]]
+                b.tube(armhole, radius: 0.55, rib, rough: 0.95)
+                let cablePath: [SIMD3<Float>] = (0..<38).map { k -> SIMD3<Float> in
+                    SIMD3<Float>(sx * 9 + 0.9 * sin(Float(k) * .pi / 2), 1.85, -9 + Float(k) * 0.9)
+                }
+                b.tube(cablePath, radius: 0.4, rib, rough: 0.95)
+            }
         case .babyJacket:
             // A little puffer with a hood (fleece-lined), quilting seams and a zip.
             let dz: Float = 2.8
@@ -963,6 +986,80 @@ enum ModelFactory {
             b.box(2.2, 0.4, band, at: 0, 0.2, 2.25 + band / 2, c, r: 0.15)
             b.box(2.2, 0.4, band, at: 0, 0.2, -2.25 - band / 2, c, r: 0.15)
             b.cylinder(0.5, radius: 0.35, at: 2.2, 0.7, -0.6, metal, axis: .x, metal: true)
+        case .analogWatch:
+            // Lying flat: a round steel case with a white dial, hour marks and hands, a crown, and a
+            // leather strap (the colour) with a buckle and holes.
+            let band = (dp - 4.4) / 2
+            b.cylinder(1.0, radius: 2.1, at: 0, 0.6, 0, metal, rough: 0.25, metal: true)
+            b.cylinder(0.06, radius: 1.8, at: 0, 1.12, 0, "#FAFAF7", rough: 0.4)
+            for i in 0..<12 {
+                let a = Float(i) / 12 * 2 * .pi
+                let long: Float = i % 3 == 0 ? 0.42 : 0.25
+                b.box(0.09, 0.03, long, at: 1.45 * sin(a), 1.16, -1.45 * cos(a), "#2B2F36", yaw: -a)
+            }
+            b.box(0.12, 0.03, 1.0, at: 0.25, 1.19, -0.35, "#2B2F36", yaw: -0.6)
+            b.box(0.08, 0.03, 1.45, at: -0.5, 1.21, 0.45, "#2B2F36", yaw: -2.3)
+            b.cylinder(0.08, radius: 0.12, at: 0, 1.22, 0, "#2B2F36")
+            b.cylinder(0.5, radius: 0.28, at: 2.3, 0.6, 0, metal, axis: .x, rough: 0.3, metal: true)
+            b.box(2.0, 0.35, band, at: 0, 0.18, 2.2 + band / 2, c, r: 0.15, rough: 0.8)
+            b.box(2.0, 0.35, band, at: 0, 0.18, -2.2 - band / 2, c, r: 0.15, rough: 0.8)
+            for k in 0..<4 {
+                b.cylinder(0.05, radius: 0.12, at: 0, 0.36, 2.2 + band * 0.35 + Float(k) * 1.0, Hex.shade(c, 0.6))
+            }
+            let buckleZ = -2.2 - band + 0.6
+            b.box(2.4, 0.2, 0.25, at: 0, 0.45, buckleZ - 0.5, metal, r: 0.08, metal: true)
+            b.box(2.4, 0.2, 0.25, at: 0, 0.45, buckleZ + 0.5, metal, r: 0.08, metal: true)
+            b.box(0.25, 0.2, 1.2, at: -1.1, 0.45, buckleZ, metal, r: 0.08, metal: true)
+            b.box(0.25, 0.2, 1.2, at: 1.1, 0.45, buckleZ, metal, r: 0.08, metal: true)
+            b.box(0.14, 0.15, 1.1, at: 0, 0.5, buckleZ, metal, r: 0.05, metal: true)
+        case .nailClippers:
+            // Lever clippers: two jaws, the lever on top, its rivet and a key-ring loop.
+            b.box(w, 0.4, dp - 0.6, at: 0, 0.2, 0.3, metal, r: 0.2, rough: 0.3, metal: true)
+            b.box(w, 0.4, dp - 0.6, at: 0, 0.65, 0.3, metal, r: 0.2, pitch: -0.08, rough: 0.3, metal: true)
+            b.box(w * 0.95, 0.06, 0.5, at: 0, 0.42, -dp / 2 + 0.55, "#7A808A", rough: 0.5)
+            b.box(w * 0.85, 0.18, dp * 0.82, at: 0, 1.15, dp * 0.05, metal, r: 0.08, pitch: 0.12, rough: 0.25, metal: true)
+            b.cylinder(0.7, radius: 0.22, at: 0, 0.85, -dp / 2 + 1.6, "#9AA0A8", rough: 0.3, metal: true)
+            b.ring(radius: 0.55, tube: 0.08, at: [0, 0.2, dp / 2 + 0.3], axis: .y, metal, rough: 0.3)
+        case .keys:
+            // Three keys on a ring with a leather fob (the colour).
+            // The fob hangs off the far side of the ring; the keys fan out towards the viewer.
+            let ringAt = SIMD2<Float>(-1.6, -2.4)
+            b.ring(radius: 1.1, tube: 0.1, at: [ringAt.x, 0.12, ringAt.y], axis: .y, metal, rough: 0.3)
+            b.box(1.8, 0.45, 3.0, at: -2.8, 0.25, -3.6, c, r: 0.5, yaw: 0.4, rough: 0.8)
+            b.box(0.9, 0.05, 0.16, at: -2.8, 0.48, -3.6, Hex.shade(c, 0.6), yaw: 0.4)
+            let keyColours = ["#C9A86A", "#C7CBD1", "#B08D57"]
+            for (i, yaw) in [Float(-0.25), 0.35, 0.95].enumerated() {
+                let dir = SIMD2<Float>(sin(yaw), cos(yaw))
+                let head = ringAt + dir * 2.0
+                let tip = head + dir * 3.6
+                let mid = (head + tip) / 2
+                let colour = keyColours[i]
+                b.box(1.6, 0.22, 1.7, at: head.x, 0.14 + Float(i) * 0.24, head.y, colour, r: 0.45, yaw: yaw, rough: 0.3,
+                      metal: true)
+                b.box(0.55, 0.18, 3.6, at: mid.x, 0.12 + Float(i) * 0.24, mid.y, colour, r: 0.06, yaw: yaw, rough: 0.3,
+                      metal: true)
+                for k in 0..<3 {
+                    let n = head + dir * (2.0 + Float(k) * 0.7)
+                    b.box(0.25, 0.2, 0.3, at: n.x + dir.y * 0.3, 0.12 + Float(i) * 0.24, n.y - dir.x * 0.3, colour,
+                          yaw: yaw, rough: 0.3, metal: true)
+                }
+            }
+        case .padlock:
+            // A small luggage lock lying flat: its body (the colour), three number wheels, and the
+            // steel shackle at the far end.
+            let bodyDepth = dp - 2.2
+            b.box(w, h, bodyDepth, at: 0, h / 2, dp / 2 - bodyDepth / 2, c, r: 0.45, rough: 0.5)
+            for i in 0..<3 {
+                let z = dp / 2 - bodyDepth * 0.35 - Float(i) * 0.95 + 0.4
+                b.cylinder(w * 0.55, radius: 0.42, at: 0, h - 0.12, z, "#2B2F36", axis: .x, rough: 0.5)
+                b.box(0.12, 0.05, 0.3, at: -w * 0.12, h + 0.3, z, "#F2F2F2")
+            }
+            let shackle: [SIMD3<Float>] = [[-0.9, h / 2, -dp / 2 + 2.3], [-0.9, h / 2, -dp / 2 + 0.9],
+                                           [-0.6, h / 2, -dp / 2 + 0.25], [0, h / 2, -dp / 2 + 0.05],
+                                           [0.6, h / 2, -dp / 2 + 0.25], [0.9, h / 2, -dp / 2 + 0.9],
+                                           [0.9, h / 2, -dp / 2 + 2.3]]
+            b.tube(shackle, radius: 0.22, metal, rough: 0.25, metal: true)
+            b.box(w * 0.6, 0.05, 0.4, at: 0, h + 0.01, dp / 2 - 0.35, Hex.shade(c, 1.2), r: 0.1)
         case .wirelessCharger:
             // A round magnetic charging pad with its cable coiled beside it, ending in a USB-C plug.
             let wire: Float = 0.2

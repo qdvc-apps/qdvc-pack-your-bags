@@ -11,6 +11,41 @@ public enum PlacementCheck: Equatable, Sendable {
     }
 }
 
+/// Which things a list shows: everything, or only what is (or isn't yet) ticked off as packed.
+public enum PackedFilter: String, CaseIterable, Identifiable, Sendable {
+    case all, notPacked, packed
+
+    public var id: Self { self }
+
+    public var title: String {
+        switch self {
+        case .all: return "All"
+        case .notPacked: return "Not packed"
+        case .packed: return "Packed"
+        }
+    }
+
+    /// Whether an object's own tick matches.
+    public func matches(_ o: PackObject) -> Bool {
+        switch self {
+        case .all: return true
+        case .notPacked: return !o.isPacked
+        case .packed: return o.isPacked
+        }
+    }
+
+    /// Whether an outline shows an object: it matches, or something inside it does (so the bags
+    /// around a match stay, to show where it is).
+    public func shows(_ o: PackObject, in trip: Trip) -> Bool {
+        self == .all || matches(o) || trip.descendants(of: o.id).contains(where: matches)
+    }
+
+    /// Whether an outline shows a cluster: something in it is shown.
+    public func shows(cluster id: UUID, in trip: Trip) -> Bool {
+        self == .all || trip.members(ofCluster: id).contains { shows($0, in: trip) }
+    }
+}
+
 public struct PackError: Error, LocalizedError, Equatable {
     public let message: String
     public init(_ message: String) { self.message = message }

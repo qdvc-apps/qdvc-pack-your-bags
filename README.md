@@ -31,7 +31,7 @@ Part of the [QDVC](https://github.com/qdvc-apps) suite.
 - **Add Items** picker (⇧⌘A): search (it knows "diaper", "stroller", "wifi"…), category chips, and a
   little 3D picture of every kind.
 - **Table colours:** Linen, Sage, Blush, Sky, Slate or Oak, dark automatically in Dark Mode.
-- **83 kinds of thing,** from passports and plug adapters to sneakers, sunscreen, nappies and a baby's
+- **88 kinds of thing,** from passports and plug adapters to sneakers, sunscreen, nappies and a baby's
   puffer jacket, built in 3D in code. Many can be recoloured; shirts can be checkered and pouches
   striped; towels come in three sizes; wired earphones have a 3.5 mm or USB-C plug.
 - **Replace With:** swap anything for another kind (the large suitcase for the weekender) and keep
@@ -43,7 +43,8 @@ Part of the [QDVC](https://github.com/qdvc-apps) suite.
   powerbanks in checked bags, powerbanks over 100 Wh, liquids over 100 ml or outside the resealable bag
   in the cabin, bags over their weight or size limits, and allowances shared by too many bags.
 - **Checklist:** things to pack last ("Before you leave"), progress per bag, and which bags have an AirTag.
-- **"Where's my…?"** search, at the top of the outline, which opens the bags around what you're looking for.
+- **"Where's my…?"** search, at the top of the outline, which opens the bags around what you're looking for,
+  and a filter at its foot for what's packed or not packed yet.
 - **Travellers** who own things and wear or carry them, flights with their own allowances, and pounds
   or kilograms.
 - **New Trip From This** and **Return Trip** (reversed flights, consumables left out), clothing

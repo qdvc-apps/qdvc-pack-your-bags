@@ -79,6 +79,7 @@ public enum ObjectKind: String, Codable, CaseIterable, Sendable {
     case simEjectPaperclip
     case smartThermometer, shaver, smartphone, wallet
     case wirelessPowerbank, babyChangingMat, ethernetCable, usbCHub
+    case analogWatch, nailClippers, vest, keys, padlock
     case passport, vaccinationPapers, hotelBooking, otherDocument, foreignCurrency
     case other
 
@@ -119,8 +120,11 @@ public enum ObjectKind: String, Codable, CaseIterable, Sendable {
         case .pills: return "Pill colour"
         case .sunglasses: return "Frame colour"
         case .smartphone: return "Case colour"
+        case .analogWatch: return "Strap colour"
+        case .keys: return "Key fob colour"
         case .waterBottle, .comb, .towel, .wiredEarphones, .usbCCable, .shaver, .wallet, .wirelessCharger,
-             .smartThermometer, .microfibreCloth, .wirelessPowerbank, .babyChangingMat, .ethernetCable, .other:
+             .smartThermometer, .microfibreCloth, .wirelessPowerbank, .babyChangingMat, .ethernetCable, .smallTray, .powerbank, .padlock,
+             .other:
             return "Colour"
         default: return level.isBag || isClothing ? "Colour" : nil
         }
@@ -193,6 +197,11 @@ public enum ObjectKind: String, Codable, CaseIterable, Sendable {
         case .babyChangingMat: return ["changing pad", "nappy mat", "diaper mat", "change mat"]
         case .ethernetCable: return ["lan cable", "network cable", "rj45", "cat6", "patch cable"]
         case .usbCHub: return ["hub", "dongle", "multiport", "usb-c adapter", "hdmi adapter", "docking"]
+        case .analogWatch: return ["wristwatch", "watch", "timepiece"]
+        case .nailClippers: return ["nail cutter", "clippers", "manicure"]
+        case .vest: return ["sweater vest", "sleeveless sweater", "slipover", "tank top", "knit vest", "pullover"]
+        case .keys: return ["house keys", "car keys", "keyring", "key ring"]
+        case .padlock: return ["lock", "luggage lock", "tsa lock", "combination lock"]
         case .other: return ["souvenir", "misc", "something"]
         default: return []
         }
@@ -370,6 +379,11 @@ public struct KindInfo: Sendable {
                                   "battery.75percent"),
             .babyChangingMat: k("Baby changing mat", .item, .baby, 200, 26, 18, 3, "#B9E0D2", "rectangle.fill"),
             .ethernetCable: k("Ethernet cable", .item, .electronics, 60, 12, 9, 2, "#3E7CC9", "network"),
+            .analogWatch: k("Analog watch", .item, .accessories, 45, 4.4, 24, 1.2, "#7B5134", "clock.fill"),
+            .nailClippers: k("Nail clippers", .item, .toiletries, 30, 1.6, 6.5, 1.4, "#C7CBD1", "scissors"),
+            .vest: k("Vest", .item, .clothing, 250, 42, 56, 1.8, "#8FA9C9", "tshirt"),
+            .keys: k("Set of keys", .item, .accessories, 60, 8, 10, 1.2, "#F2A65A", "key.fill"),
+            .padlock: k("Combination padlock", .item, .accessories, 50, 3.4, 6.6, 1.6, "#D9483B", "lock.fill"),
             .usbCHub: k("USB-C multiport adapter", .item, .electronics, 80, 11.5, 4.6, 1.4, "#8E949C",
                         "cable.connector"),
 

@@ -19,9 +19,15 @@ struct SidebarView: View {
     var body: some View {
         ScrollViewReader { proxy in
             List(selection: $ui.selection) {
+                if ui.packedFilter != .all && !trip.objects.contains(where: { ui.packedFilter.matches($0) }) {
+                    Text(ui.packedFilter == .notPacked ? "Everything's ticked off." : "Nothing's ticked off yet.")
+                        .foregroundStyle(.secondary)
+                }
                 if !ui.searchText.trimmingCharacters(in: .whitespaces).isEmpty {
                     Section("Where's my…?") {
-                        let results = trip.search(ui.searchText)
+                        let results = trip.search(ui.searchText).filter { r in
+                            trip.object(r.objectID).map { ui.packedFilter.matches($0) } ?? true
+                        }
                         if results.isEmpty {
                             Text("Nothing called “\(ui.searchText)”").foregroundStyle(.secondary)
                         }
@@ -35,7 +41,7 @@ struct SidebarView: View {
                     }
                 } else {
                     Section {
-                        ForEach(trip.rootBags.map(objectNode)) { node in
+                        ForEach(trip.rootBags.filter(shown).map(objectNode)) { node in
                             OutlineBranch(node: node, trip: $trip, ui: ui)
                         }
                     } header: {
@@ -96,19 +102,24 @@ struct SidebarView: View {
         }
     }
 
+    /// Whether the packed filter leaves an object in the outline.
+    private func shown(_ o: PackObject) -> Bool { ui.packedFilter.shows(o, in: trip) }
+
     private func objectNode(_ o: PackObject) -> OutlineNode {
         let kids = placeNodes(.inside(o.id))
         return OutlineNode(id: o.id, children: kids.isEmpty ? nil : kids)
     }
 
-    /// A place's named clusters (with what's in them), then everything else there.
+    /// A place's named clusters (with what's in them), then everything else there, as the packed
+    /// filter leaves them.
     private func placeNodes(_ location: Location) -> [OutlineNode] {
-        func shown(_ o: PackObject) -> Bool { !(location == .unpacked && o.level == .bag1) }
-        let clusters = trip.clusters(at: location).map { c in
-            let members = trip.members(ofCluster: c.id).filter(shown).map(objectNode)
+        func listed(_ o: PackObject) -> Bool { !(location == .unpacked && o.level == .bag1) && shown(o) }
+        let clusters = trip.clusters(at: location).compactMap { c -> OutlineNode? in
+            let members = trip.members(ofCluster: c.id).filter(listed).map(objectNode)
+            if members.isEmpty && ui.packedFilter != .all { return nil }
             return OutlineNode(id: c.id, isCluster: true, children: members.isEmpty ? nil : members)
         }
-        return clusters + trip.unclustered(at: location).filter(shown).map(objectNode)
+        return clusters + trip.unclustered(at: location).filter(listed).map(objectNode)
     }
 }
 
@@ -447,13 +458,20 @@ struct ClusterContextMenu: View {
 
 struct SidebarFooter: View {
     let trip: Trip
-    let ui: TripUIState
+    @Bindable var ui: TripUIState
 
     var body: some View {
         let items = trip.objects.filter { !$0.isBag }
         let packed = items.filter(\.isPacked).count
         let issues = trip.checks().filter { $0.severity >= .warning }.count
         VStack(alignment: .leading, spacing: 6) {
+            Picker("Show", selection: $ui.packedFilter.guarded()) {
+                ForEach(PackedFilter.allCases) { f in Text(f.title).tag(f) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.small)
+            .help("Show everything, or only what is or isn't ticked off as packed")
             if !items.isEmpty {
                 ProgressView(value: Double(packed), total: Double(max(items.count, 1))) {
                     Text("\(packed) of \(items.count) ticked off").font(.caption)

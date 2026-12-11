@@ -779,3 +779,42 @@ final class MoreKindsTests: XCTestCase {
                       "Spare lithium batteries belong in the cabin")
     }
 }
+
+final class PackedFilterTests: XCTestCase {
+    func testTheFilterKeepsTheBagsAroundAMatch() throws {
+        var t = Trip()
+        let suitcase = t.add(.suitcase)
+        let pouch = t.add(.pouch, at: .inside(suitcase))
+        let comb = t.add(.comb, at: .inside(pouch))
+        let shirt = t.add(.shirt, at: .inside(suitcase))
+        for id in [suitcase, pouch, shirt] {
+            let i = try XCTUnwrap(t.index(of: id))
+            t.objects[i].isPacked = true
+        }
+        let o = { (id: UUID) in t.object(id)! }
+        // Not packed: the comb, and the ticked bags it's in, to show where it is; not the shirt.
+        XCTAssertTrue(PackedFilter.notPacked.shows(o(comb), in: t))
+        XCTAssertTrue(PackedFilter.notPacked.shows(o(pouch), in: t))
+        XCTAssertTrue(PackedFilter.notPacked.shows(o(suitcase), in: t))
+        XCTAssertFalse(PackedFilter.notPacked.shows(o(shirt), in: t))
+        // Packed: the shirt and the bags, not the comb.
+        XCTAssertTrue(PackedFilter.packed.shows(o(shirt), in: t))
+        XCTAssertFalse(PackedFilter.packed.shows(o(comb), in: t))
+        XCTAssertTrue(PackedFilter.all.shows(o(comb), in: t))
+        let cluster = t.addCluster(named: "Shirts", at: .inside(suitcase), containing: [shirt])
+        XCTAssertFalse(PackedFilter.notPacked.shows(cluster: cluster, in: t), "Nothing in it is left to pack")
+        XCTAssertTrue(PackedFilter.packed.shows(cluster: cluster, in: t))
+    }
+
+    func testMoreKindsAndColours() {
+        XCTAssertEqual(ObjectKind.smallTray.colourLabel, "Colour")
+        XCTAssertEqual(ObjectKind.powerbank.colourLabel, "Colour")
+        XCTAssertEqual(ObjectKind.analogWatch.colourLabel, "Strap colour")
+        XCTAssertEqual(ObjectKind.vest.colourLabel, "Colour", "Clothing")
+        XCTAssertTrue(ObjectKind.vest.isClothing)
+        XCTAssertTrue(ObjectKind.vest.matches("sleeveless"))
+        XCTAssertTrue(ObjectKind.padlock.matches("TSA"))
+        XCTAssertTrue(ObjectKind.keys.matches("keyring"))
+        XCTAssertEqual(ObjectKind.nailClippers.category, .toiletries)
+    }
+}
